@@ -1,0 +1,231 @@
+"""The daemon: socket commands, tray icon, OSD and lighting worker."""
+import logging
+import os
+import signal
+import socket
+import sys
+from pathlib import Path
+
+from PySide6.QtCore import SLOT, QObject, QSocketNotifier, QTimer, Slot
+from PySide6.QtDBus import QDBusConnection, QDBusServiceWatcher
+from PySide6.QtGui import QAction, QIcon
+from PySide6.QtNetwork import QLocalServer
+from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
+
+from . import __version__
+from .hyprland import GlobalShortcut
+from .model import (DEFAULT_SOLID, Controller, Mode, Settings, clamp_cycle, default_state_file,
+                    hex_of, parse_hex)
+from .osd import Osd
+from .worker import LightingWorker
+
+log = logging.getLogger(__name__)
+
+TRAY_SERVICE = "org.kde.StatusNotifierWatcher"
+LABELS = {Mode.OFF: "Off", Mode.SOLID: "Solid color", Mode.AURORA: "Aurora"}
+
+
+class Daemon(QObject):
+    def __init__(self, socket_path):
+        super().__init__()
+        self.worker = LightingWorker()
+        self.osd = Osd(self)
+        self.tray = None
+        self._ticker = QTimer(self, interval=30)
+        state_file = default_state_file()
+        self.controller = Controller(Settings.load(state_file), self, state_file)
+        self._ticker.timeout.connect(self.controller.tick)
+
+        self.server = QLocalServer(self)
+        self.server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
+        QLocalServer.removeServer(socket_path)  # __main__ checked that nobody is listening
+        if not self.server.listen(socket_path):
+            raise RuntimeError(f"cannot listen on {socket_path}: {self.server.errorString()}")
+        self.server.newConnection.connect(self._on_connection)
+
+        self._menu = self._build_menu()
+        self._watch_tray()
+        self._register_hotkey()
+        QDBusConnection.systemBus().connect(
+            "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager",
+            "PrepareForSleep", self, SLOT("on_prepare_for_sleep(bool)"))
+
+        self.worker.start()
+        self.controller.apply(show=False)
+        log.info("Started %s (mode %s)", __version__, LABELS[self.controller.settings.mode])
+
+    # ---- Controller view ----
+    def render(self, s):
+        self.worker.set(s.mode, s.solid, s.cycle)
+        for mode, action in self._mode_actions.items():
+            action.setChecked(mode == s.mode)
+        if self.tray:
+            self.tray.setToolTip(f"LegionKbdRgb - {LABELS[s.mode]}")
+
+    def show_mode(self, s):
+        self.osd.show_mode(s)
+
+    def show_adjust(self, s, hue):
+        self.osd.show_adjust(s, hue)
+
+    def set_ticking(self, on):
+        self._ticker.start() if on else self._ticker.stop()
+
+    # ---- hotkey ----
+    def _register_hotkey(self):
+        try:
+            self._hotkey = GlobalShortcut(self.controller.press, self.controller.release)
+        except OSError as e:
+            log.warning("No hold-to-adjust hotkey (%s); bind a key to `legion-kbd-rgb next` instead", e)
+            return
+        self._hotkey_notifier = QSocketNotifier(self._hotkey.fileno(), QSocketNotifier.Type.Read, self)
+        self._hotkey_notifier.activated.connect(self._on_hotkey)
+
+    def _on_hotkey(self, *_):
+        try:
+            self._hotkey.dispatch()
+        except OSError as e:
+            log.warning("Hotkey connection lost: %s", e)
+            self._hotkey_notifier.setEnabled(False)
+            self._hotkey.close()
+
+    # ---- tray ----
+    def _build_menu(self):
+        menu = QMenu()
+        menu.addAction("Next mode", self.controller.next)
+        menu.addSeparator()
+        self._mode_actions = {}
+        for mode, label in LABELS.items():
+            action = QAction(label, menu, checkable=True)
+            action.triggered.connect(lambda _=False, m=mode: self.controller.apply(m))
+            menu.addAction(action)
+            self._mode_actions[mode] = action
+        menu.addSeparator()
+        menu.addAction("Reset solid color to default", lambda: self._solid(DEFAULT_SOLID))
+        menu.addAction("Exit", QApplication.quit)
+        return menu
+
+    def _watch_tray(self):
+        # At login this can start before the desktop shell, and shells get restarted: (re)create
+        # the icon whenever a tray host appears.
+        bus = QDBusConnection.sessionBus()
+        self._tray_watcher = QDBusServiceWatcher(
+            TRAY_SERVICE, bus, QDBusServiceWatcher.WatchModeFlag.WatchForRegistration, self)
+        self._tray_watcher.serviceRegistered.connect(lambda _: self._create_tray())
+        if bus.interface().isServiceRegistered(TRAY_SERVICE).value():
+            self._create_tray()
+
+    def _create_tray(self):
+        if self.tray:
+            self.tray.hide()
+            self.tray.deleteLater()
+        icon = QIcon(str(Path(__file__).with_name("icon.png")))
+        self.tray = QSystemTrayIcon(icon, self)
+        self.tray.setContextMenu(self._menu)
+        self.tray.setToolTip(f"LegionKbdRgb - {LABELS[self.controller.settings.mode]}")
+        self.tray.activated.connect(self._on_tray_activated)
+        self.tray.show()
+
+    def _on_tray_activated(self, reason):
+        if reason == QSystemTrayIcon.ActivationReason.Trigger:
+            self.controller.next()
+
+    # ---- commands ----
+    def _on_connection(self):
+        while conn := self.server.nextPendingConnection():
+            conn.disconnected.connect(conn.deleteLater)
+            conn.readyRead.connect(lambda c=conn: self._on_ready(c))
+            if conn.canReadLine():
+                self._on_ready(conn)
+
+    def _on_ready(self, conn):
+        if not conn.canReadLine():
+            return
+        words = bytes(conn.readLine().data()).decode(errors="replace").split()
+        try:
+            reply = self._command(*words) or "ok"
+        except (ValueError, TypeError) as e:
+            reply = f"error: {e}"
+        conn.write(reply.encode() + b"\n")
+        conn.disconnectFromServer()
+
+    def _solid(self, color):
+        self.controller.settings.solid = color
+        self.controller.apply(Mode.SOLID)
+
+    def _command(self, name, arg=None):
+        c = self.controller
+        if name == "next":
+            c.next()
+        elif name == "off":
+            c.apply(Mode.OFF)
+        elif name == "solid":
+            self._solid(parse_hex(arg) if arg else c.settings.solid)
+        elif name == "aurora":
+            if arg:
+                c.settings.cycle = clamp_cycle(arg)
+            c.apply(Mode.AURORA)
+        elif name == "status":
+            s = c.settings
+            return f"{s.mode.name.lower()} color={hex_of(s.solid)} cycle={s.cycle}s"
+        elif name == "quit":
+            QTimer.singleShot(0, QApplication.quit)
+        else:
+            raise ValueError(f"unknown command {name}")
+
+    @Slot(bool)
+    def on_prepare_for_sleep(self, sleeping):
+        if not sleeping:
+            log.info("Resumed from sleep")
+            self.worker.kick()
+
+
+def _quit_on_signals(app):
+    """Let SIGTERM/SIGINT wake the Qt loop, so the keyboard is always handed back."""
+    reader, writer = socket.socketpair()
+    reader.setblocking(False)
+    writer.setblocking(False)
+    signal.set_wakeup_fd(writer.fileno())
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, lambda *_: None)
+    notifier = QSocketNotifier(reader.fileno(), QSocketNotifier.Type.Read, app)
+    notifier.activated.connect(lambda *_: app.quit())
+    return reader, writer, notifier
+
+
+def run(socket_path):
+    # A small 2D panel does not justify waking the GPU (the discrete one, on hybrid laptops).
+    os.environ.setdefault("QT_QUICK_BACKEND", "software")
+    app = QApplication(sys.argv[:1])
+    app.setApplicationName("legion-kbd-rgb")
+    app.setQuitOnLastWindowClosed(False)
+    keep = _quit_on_signals(app)  # noqa: F841 - keeps the sockets alive
+    daemon = Daemon(socket_path)
+    code = app.exec()
+    log.info("Exiting")
+    daemon.server.close()
+    daemon.worker.stop()
+    return code
+
+
+def render_previews(prefix):
+    """Development aid: write the OSD states to PNG files without showing a window."""
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
+    from PySide6.QtGui import QColor, QImage, QPainter
+    from .model import hsv
+    from .osd import MAX_H, W, PanelPainter
+    app = QApplication(sys.argv[:1])  # noqa: F841 - fonts need an application
+    for name, panel in {
+        "off": PanelPainter(Mode.OFF, DEFAULT_SOLID),
+        "solid": PanelPainter(Mode.SOLID, DEFAULT_SOLID),
+        "aurora": PanelPainter(Mode.AURORA, DEFAULT_SOLID),
+        "solid-adjust": PanelPainter(Mode.SOLID, hsv(160), adjusting=True, hue=160),
+        "aurora-adjust": PanelPainter(Mode.AURORA, DEFAULT_SOLID, 5, adjusting=True),
+    }.items():
+        image = QImage(W + 40, MAX_H + 40, QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(QColor(70, 90, 120))
+        painter = QPainter(image)
+        painter.translate(20, 20)
+        panel.draw(painter)
+        painter.end()
+        image.save(f"{prefix}-{name}.png")

@@ -1,0 +1,159 @@
+"""Modes, persisted settings and the tap/hold logic. No Qt, no I/O on the device."""
+import colorsys
+import enum
+import json
+import logging
+import os
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+log = logging.getLogger(__name__)
+
+DEFAULT_SOLID = (0x58, 0x05, 0xFF)  # firmware default of the Legion 5 15AHP11
+MIN_CYCLE, MAX_CYCLE, DEFAULT_CYCLE = 2, 20, 8  # Aurora: seconds per color cycle
+
+HOLD_THRESHOLD = 0.4      # shorter press = tap (next mode)
+PICK_CYCLE = 6.0          # seconds per trip around the hue wheel while holding
+SPEED_STEP = 0.35         # while holding in Aurora, move one step this often
+MAX_HOLD = 30.0           # give up if the release never arrives
+
+
+class Mode(enum.IntEnum):
+    OFF = 0
+    SOLID = 1
+    AURORA = 2
+
+
+def hsv(hue):
+    return tuple(int(c * 255) for c in colorsys.hsv_to_rgb(hue % 360 / 360, 1, 1))
+
+
+def hue_of(rgb):
+    return colorsys.rgb_to_hsv(*(c / 255 for c in rgb))[0] * 360
+
+
+def hex_of(rgb):
+    return "#%02X%02X%02X" % tuple(rgb)
+
+
+def parse_hex(text):
+    digits = text.removeprefix("#")
+    if len(digits) != 6:
+        raise ValueError("expected a color like #5805FF")
+    return tuple(bytes.fromhex(digits))
+
+
+def clamp_cycle(seconds):
+    return max(MIN_CYCLE, min(MAX_CYCLE, int(seconds)))
+
+
+def default_state_file():
+    base = os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state"
+    return Path(base) / "legion-kbd-rgb/state.json"
+
+
+@dataclass
+class Settings:
+    mode: Mode = Mode.AURORA
+    solid: tuple = DEFAULT_SOLID
+    cycle: int = DEFAULT_CYCLE
+
+    @classmethod
+    def load(cls, path):
+        try:
+            data = json.loads(path.read_text())
+            return cls(Mode(data["mode"]), parse_hex(data["solid"]), clamp_cycle(data["cycle"]))
+        except FileNotFoundError:
+            return cls()
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+            log.warning("Ignoring unreadable state %s: %s", path, e)
+            return cls()
+
+    def save(self, path):
+        data = {"mode": int(self.mode), "solid": hex_of(self.solid), "cycle": self.cycle}
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data) + "\n")
+            tmp.replace(path)
+        except OSError as e:
+            log.warning("Could not save state: %s", e)
+
+
+class Controller:
+    """Turns hotkey press/release into mode changes and live adjustments.
+
+    `view` receives render(settings), show_mode(settings), show_adjust(settings, hue),
+    and set_ticking(bool); while ticking, tick() must be called about every 30 ms.
+    """
+
+    def __init__(self, settings, view, state_file, clock=time.monotonic):
+        self.settings = settings
+        self.view = view
+        self.state_file = state_file
+        self.clock = clock
+        self.adjusting = False
+        self._pressed_at = None
+        self._hue = 0.0
+        self._last_tick = 0.0
+        self._last_step = 0.0
+
+    def apply(self, mode=None, show=True):
+        if mode is not None:
+            self.settings.mode = Mode(mode)
+        self.view.render(self.settings)
+        if show:
+            self.view.show_mode(self.settings)
+        self.settings.save(self.state_file)
+
+    def next(self):
+        self.apply((self.settings.mode + 1) % 3)
+
+    def press(self):
+        if self._pressed_at is not None:
+            return
+        if self.settings.mode == Mode.OFF:  # nothing to adjust: switch at once
+            self.next()
+            return
+        self._pressed_at = self.clock()
+        self.view.set_ticking(True)
+
+    def release(self):
+        if self._pressed_at is None:
+            return
+        self._pressed_at = None
+        self.view.set_ticking(False)
+        if self.adjusting:
+            self.adjusting = False
+            self.apply()
+        else:
+            self.next()
+
+    def tick(self):
+        if self._pressed_at is None:
+            return
+        now = self.clock()
+        if not self.adjusting:
+            if now - self._pressed_at < HOLD_THRESHOLD:
+                return
+            self.adjusting = True
+            self._hue = hue_of(self.settings.solid)
+            self._last_tick = now
+            self._last_step = float("-inf")  # first speed step happens immediately
+        if now - self._pressed_at > MAX_HOLD:
+            log.warning("No key release received after %d s; keeping the current value", MAX_HOLD)
+            self.release()
+            return
+        s = self.settings
+        if s.mode == Mode.AURORA:
+            if now - self._last_step < SPEED_STEP:
+                return
+            self._last_step = now
+            s.cycle = MAX_CYCLE if s.cycle <= MIN_CYCLE else s.cycle - 1
+        else:
+            self._hue = (self._hue + (now - self._last_tick) * 360 / PICK_CYCLE) % 360
+            self._last_tick = now
+            s.solid = hsv(self._hue)
+        self.view.render(s)
+        self.view.show_adjust(s, self._hue)
