@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from legion_kbd_rgb import lamp
+from legion_kbd_rgb import firmware_mode, lamp
 from legion_kbd_rgb.model import Controller, Mode, Settings, hsv
 
 
@@ -69,6 +69,12 @@ class ControllerTest(unittest.TestCase):
 
 
 class LampTest(unittest.TestCase):
+    def setUp(self):
+        self.modes = []
+        patcher = mock.patch.object(lamp, "set_firmware_mode", self.modes.append)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_reports(self):
         sent = []
         with mock.patch.object(lamp, "_set_feature", lambda fd, d: sent.append(d)), \
@@ -79,6 +85,7 @@ class LampTest(unittest.TestCase):
             l.set_color((0, 0, 0))
             l.release_to_firmware()
             l.close()
+        self.assertEqual(self.modes, ["app", "firmware"])  # claimed once, not per frame
         self.assertEqual(sent, [b"\6\0", b"\5\1\0\0\0\0\xff\0\0\1", b"\6\0", b"\5\1\0\0\0\0\0\0\0\0", b"\6\1"])
 
     def test_reopens_stale_device_once(self):
@@ -95,3 +102,24 @@ class LampTest(unittest.TestCase):
             l.set_color((1, 2, 3))
             l.close()
         self.assertEqual(len(calls), 3)
+        self.assertEqual(self.modes, ["app", "app"])  # a re-enumerated device is claimed again
+
+
+class FirmwareModeTest(unittest.TestCase):
+    def test_reports_are_exact(self):
+        for mode, value in (("app", 0), ("firmware", 1)):
+            data = firmware_mode.report(mode)
+            self.assertEqual(len(data), 960)
+            self.assertEqual(data[:5], bytes([7, 0xAA, 0xC0, 3, value]))
+            self.assertFalse(any(data[5:]))
+
+    def test_only_matching_device(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, product, desc in (("hidraw0", "89DB", firmware_mode.COLLECTION),
+                                        ("hidraw1", "C615", lamp.LAMP_ARRAY_PREFIX),
+                                        ("hidraw2", "C615", b"x" + firmware_mode.COLLECTION)):
+                d = Path(tmp, name, "device")
+                d.mkdir(parents=True)
+                (d / "uevent").write_text(f"HID_ID=0003:0000048D:0000{product}\n")
+                (d / "report_descriptor").write_bytes(desc)
+            self.assertEqual(firmware_mode.find_device(Path(tmp)), "/dev/hidraw2")

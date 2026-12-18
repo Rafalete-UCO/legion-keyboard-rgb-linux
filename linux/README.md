@@ -10,6 +10,8 @@ Verified on a Legion 5 15AHP11 (83Q7, ITE `048D:C615`) with CachyOS and Hyprland
 cd linux
 makepkg -si
 sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=hidraw --action=add
+sudo systemctl daemon-reload
+sudo systemctl enable --now legion-kbd-rgb-firmware.socket
 systemctl --user enable --now legion-kbd-rgb
 ```
 
@@ -25,7 +27,7 @@ Classic `hyprland.conf`:
 bindl = CTRL ALT, B, global, legion-kbd-rgb:toggle
 ```
 
-Uninstall with `systemctl --user disable --now legion-kbd-rgb` and `sudo pacman -R legion-kbd-rgb`. Stopping the service hands the keyboard back to its firmware.
+Uninstall with `systemctl --user disable --now legion-kbd-rgb`, `sudo systemctl disable --now legion-kbd-rgb-firmware.socket` and `sudo pacman -R legion-kbd-rgb`. Stopping the service hands the keyboard back to its firmware.
 
 ## Use
 
@@ -38,6 +40,16 @@ legion-kbd-rgb next | off | status | quit
 legion-kbd-rgb solid '#FF8800'
 legion-kbd-rgb aurora 12          # seconds per color cycle, 2-20
 ```
+
+If Fn+Space brings back a firmware effect, change the mode once to take the keyboard back.
+
+## Firmware mode
+
+The 15AHP11 firmware accepts LampArray colors but keeps showing its own profile until it receives Lenovo Spectrum operation `0xAA` (`07 AA C0 03 00`, padded to the declared 960 bytes; value `01` gives control back). The command was [first reported for the Legion Pro 7 16IAX10H](https://github.com/LenovoLegionToolkit-Team/LenovoLegionToolkit/issues/555).
+
+It goes to USB interface 00, which is also a keyboard interface, so the app has no access to it. `legion-kbd-rgb-firmware.socket` starts a small sandboxed root helper that can only send those two fixed reports, and only to `048D:C615`.
+
+**Do not experiment with report sizes.** A LampArray report padded beyond its declared length switched this controller into *ITE Upgrade Mode* (`048d:89db`). A full power-off (charger unplugged, power button held for 30 s) brought it back.
 
 ## Other desktops
 
@@ -53,7 +65,7 @@ legion-kbd-rgb aurora 12          # seconds per color cycle, 2-20
 | Log | `journalctl --user -u legion-kbd-rgb` |
 | Device access | `/usr/lib/udev/rules.d/70-legion-kbd-rgb.rules` (user at the seat, LampArray interface only) |
 
-For another ITE LampArray keyboard, change the product ID and interface number in the udev rule.
+For another ITE LampArray keyboard, change the product ID and interface number in the udev rule. The firmware mode helper deliberately supports only `048D:C615`.
 
 ## Develop
 

@@ -18,6 +18,7 @@ class LightingWorker:
         self._cond = threading.Condition()
         self._request = (Mode.OFF, (0, 0, 0), 8)
         self._dirty = True
+        self._claim = False
         self._stopping = False
         self._thread = threading.Thread(target=self._run, name="lighting", daemon=True)
 
@@ -26,6 +27,8 @@ class LightingWorker:
 
     def set(self, mode, solid, cycle):
         with self._cond:
+            # Fn+Space can give the keyboard back to the firmware; changing mode reclaims it.
+            self._claim |= mode != self._request[0]
             self._request = (mode, solid, cycle)
             self._dirty = True
             self._cond.notify()
@@ -33,6 +36,7 @@ class LightingWorker:
     def kick(self):
         """Re-apply now, e.g. after resume."""
         with self._cond:
+            self._claim = True
             self._dirty = True
             self._cond.notify()
 
@@ -50,6 +54,9 @@ class LightingWorker:
                     break
                 mode, color, cycle = self._request
                 self._dirty = False
+                claim, self._claim = self._claim, False
+            if claim:
+                self._lamp.claim()
             now = time.monotonic()
             if mode == Mode.AURORA:
                 hue = (hue + (now - last) * 360 / cycle) % 360
