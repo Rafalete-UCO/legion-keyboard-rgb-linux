@@ -219,26 +219,44 @@ def run(socket_path):
 
 
 def render_previews(prefix):
-    """Development aid: write the OSD states to PNG files without showing a window."""
+    """Development aid: write the UI to PNG files (the README images) without showing a window."""
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
-    from PySide6.QtGui import QColor, QImage, QPainter
-    from .osd import MAX_H, W, PanelPainter
+    os.environ["QT_QPA_PLATFORMTHEME"] = ""
+    from types import SimpleNamespace
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QImage, QPainter
+    from .osd import MAX_H, PICKER_H, W, PanelPainter
     from .picker import SIZE, draw_wheel_panel
-    app = QApplication(sys.argv[:1])  # noqa: F841 - fonts need an application
+    app = QApplication(sys.argv[:1])
+    orange, osd = (0xFF, 0x88, 0x00), (W, MAX_H)
     previews = {
-        "off": PanelPainter(Mode.OFF, DEFAULT_SOLID).draw,
-        "solid": PanelPainter(Mode.SOLID, DEFAULT_SOLID).draw,
-        "aurora": PanelPainter(Mode.AURORA, DEFAULT_SOLID).draw,
-        "aurora-adjust": PanelPainter(Mode.AURORA, DEFAULT_SOLID, 5, adjusting=True).draw,
-        "wheel": lambda p: draw_wheel_panel(p, DEFAULT_SOLID),
-        "wheel-typing": lambda p: draw_wheel_panel(p, DEFAULT_SOLID, "FF8"),
+        "off": ((W, MAX_H - PICKER_H), PanelPainter(Mode.OFF, DEFAULT_SOLID).draw),
+        "solid": (osd, PanelPainter(Mode.SOLID, DEFAULT_SOLID).draw),
+        "aurora": (osd, PanelPainter(Mode.AURORA, DEFAULT_SOLID).draw),
+        "aurora-adjust": (osd, PanelPainter(Mode.AURORA, DEFAULT_SOLID, 5, adjusting=True).draw),
+        "wheel": (SIZE, lambda p: draw_wheel_panel(p, DEFAULT_SOLID)),
+        "wheel-typing": (SIZE, lambda p: draw_wheel_panel(p, DEFAULT_SOLID, "FF8")),
+        "wheel-typed": (SIZE, lambda p: draw_wheel_panel(p, orange, "FF8800")),
     }
-    for name, draw in previews.items():
-        w, h = SIZE if name.startswith("wheel") else (W, MAX_H)
-        image = QImage(w + 40, h + 40, QImage.Format.Format_ARGB32_Premultiplied)
-        image.fill(QColor(70, 90, 120))
+    for name, ((w, h), draw) in previews.items():
+        image = QImage(w * 2, h * 2, QImage.Format.Format_ARGB32_Premultiplied)
+        image.setDevicePixelRatio(2)
+        image.fill(Qt.GlobalColor.transparent)
         painter = QPainter(image)
-        painter.translate(20, 20)
         draw(painter)
         painter.end()
         image.save(f"{prefix}-{name}.png")
+
+    app.setStyle("Fusion")
+    nothing = lambda *_: None  # noqa: E731
+    stub = SimpleNamespace(_pick=nothing, controller=SimpleNamespace(
+        next=nothing, apply=nothing, set_solid=nothing))
+    menu = Daemon._build_menu(stub)
+    stub._mode_actions[Mode.SOLID].setChecked(True)
+    menu.ensurePolished()
+    menu.resize(menu.sizeHint())
+    image = QImage(menu.size() * 2, QImage.Format.Format_ARGB32_Premultiplied)
+    image.setDevicePixelRatio(2)
+    image.fill(Qt.GlobalColor.transparent)
+    menu.render(image)
+    image.save(f"{prefix}-tray-menu.png")

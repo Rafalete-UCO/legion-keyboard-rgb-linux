@@ -1,4 +1,4 @@
-"""HID LampArray output through hidraw (usage page 0x59, see "How it works" in the README)."""
+"""HID LampArray output through hidraw (usage page 0x59, see "How it works" in README.md)."""
 import fcntl
 import logging
 import os
