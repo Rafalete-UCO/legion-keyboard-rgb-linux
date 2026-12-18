@@ -231,9 +231,10 @@ def render_previews(prefix):
         "aurora": PanelPainter(Mode.AURORA, DEFAULT_SOLID).draw,
         "aurora-adjust": PanelPainter(Mode.AURORA, DEFAULT_SOLID, 5, adjusting=True).draw,
         "wheel": lambda p: draw_wheel_panel(p, DEFAULT_SOLID),
+        "wheel-typing": lambda p: draw_wheel_panel(p, DEFAULT_SOLID, "FF8"),
     }
     for name, draw in previews.items():
-        w, h = SIZE if name == "wheel" else (W, MAX_H)
+        w, h = SIZE if name.startswith("wheel") else (W, MAX_H)
         image = QImage(w + 40, h + 40, QImage.Format.Format_ARGB32_Premultiplied)
         image.fill(QColor(70, 90, 120))
         painter = QPainter(image)

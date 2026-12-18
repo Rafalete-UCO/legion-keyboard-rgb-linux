@@ -122,6 +122,28 @@ class WheelTest(unittest.TestCase):
                 self.assertAlmostEqual(got, want, delta=2)
 
 
+class HexEntryTest(unittest.TestCase):
+    def test_typing(self):
+        from legion_kbd_rgb.picker import HexEntry
+        e = HexEntry()
+        for c in "f\x1bz8 80":
+            e.type(c)
+        self.assertEqual((e.digits, e.color(), e.color(short=True)), ("F880", None, None))
+        e.type("0"); e.type("a")
+        self.assertEqual(e.color(), (0xF8, 0x80, 0x0A))
+        e.type("1")  # starts a new code
+        self.assertEqual(e.digits, "1")
+        e.type("#"); self.assertEqual(e.digits, "")
+        e.type("f80"); self.assertEqual(e.color(short=True), (255, 0x88, 0))
+        e.type("  #12ab34\n"); self.assertEqual(e.color(), (0x12, 0xAB, 0x34))
+
+    def test_backspace_edits_current_color(self):
+        from legion_kbd_rgb.picker import HexEntry
+        e = HexEntry()
+        e.backspace((255, 0, 0)); e.type("8")
+        self.assertEqual(e.color(), (255, 0, 8))
+
+
 class FirmwareModeTest(unittest.TestCase):
     def test_reports_are_exact(self):
         for mode, value in (("app", 0), ("firmware", 1)):

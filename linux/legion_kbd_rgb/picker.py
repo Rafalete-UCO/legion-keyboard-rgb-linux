@@ -1,16 +1,17 @@
 """Color wheel: hue around the circle, saturation from the white center to the edge."""
 import math
+import string
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QUrl, Signal, Slot
-from PySide6.QtGui import QColor, QConicalGradient, QLinearGradient, QPainter, QPen, QRadialGradient
+from PySide6.QtGui import QColor, QConicalGradient, QLinearGradient, QPainter, QGuiApplication, QKeySequence, QPen, QRadialGradient
 from PySide6.QtQml import QQmlApplicationEngine, qmlRegisterType
 from PySide6.QtQuick import QQuickPaintedItem
 
-from .model import DEFAULT_SOLID, hex_of, hsv, hue_sat_of
+from .model import DEFAULT_SOLID, hex_of, hsv, hue_sat_of, parse_hex
 from .osd import draw_box, draw_dot, draw_text, font, text_width, white
 
-SIZE = (320, 392)
+SIZE = (320, 424)
 CENTER, WHEEL_R = QPointF(160, 174), 124
 
 
@@ -26,7 +27,36 @@ def point_of(rgb):
     return CENTER + QPointF(math.cos(angle), -math.sin(angle)) * (sat * WHEEL_R)
 
 
-def draw_wheel_panel(p, rgb):
+class HexEntry:
+    """The color code being typed; digits is None while the field just shows the current color."""
+
+    def __init__(self):
+        self.digits = None
+
+    def type(self, text):
+        """Add typed or pasted text. A "#" starts over; anything that is not a hex digit is skipped."""
+        before, hash_sign, after = text.rpartition("#")
+        if hash_sign:
+            self.digits = ""
+        new = "".join(c for c in after if c in string.hexdigits).upper()
+        if new:
+            # A full code replaces what is there, and so does the next digit after one.
+            if self.digits is None or len(new) >= 6 or len(self.digits) >= 6:
+                self.digits = ""
+            self.digits = (self.digits + new)[:6]
+
+    def backspace(self, rgb):
+        self.digits = (hex_of(rgb)[1:] if self.digits is None else self.digits)[:-1]
+
+    def color(self, short=False):
+        """The typed color once complete, else None. `short` also takes CSS-style #RGB."""
+        digits = self.digits or ""
+        if short and len(digits) == 3:
+            digits = "".join(c * 2 for c in digits)
+        return parse_hex(digits) if len(digits) == 6 else None
+
+
+def draw_wheel_panel(p, rgb, digits=None):
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     panel = QRectF(0.5, 0.5, SIZE[0] - 1, SIZE[1] - 1)
     background = QLinearGradient(panel.topLeft(), panel.bottomLeft())
@@ -49,12 +79,20 @@ def draw_wheel_panel(p, rgb):
     draw_dot(p, at, 11, color, QPen(white(255), 3))
     draw_dot(p, at, 13, Qt.BrushStyle.NoBrush, QPen(QColor(0, 0, 0, 120), 1))
 
-    mono, text = font(14, mono=True), hex_of(rgb)
-    x = (SIZE[0] - (19 + text_width(mono, text))) / 2
-    draw_dot(p, QPointF(x + 6, 330), 6, color)
-    draw_text(p, x + 19, 330, text, mono, white(200))
-    small, hint = font(13), "Click outside to keep  ·  Esc to cancel"
-    draw_text(p, (SIZE[0] - text_width(small, hint)) / 2, 362, hint, small, white(150))
+    typing = digits is not None
+    mono = font(14, mono=True)
+    x = (SIZE[0] - (19 + text_width(mono, "#000000"))) / 2  # fixed, so the text does not move while typing
+    draw_box(p, QRectF(x - 14, 318, SIZE[0] - 2 * (x - 14), 30), 8, white(22), white(150 if typing else 60))
+    draw_dot(p, QPointF(x + 6, 333), 6, color)
+    text = "#" + digits if typing else hex_of(rgb)
+    draw_text(p, x + 19, 333, text, mono, white(230))
+    if typing and len(digits) < 6:
+        caret = x + 20 + text_width(mono, text)
+        p.setPen(QPen(white(230), 1.5))
+        p.drawLine(QPointF(caret, 325), QPointF(caret, 341))
+    small = font(13)
+    for y, hint in ((371, "Use the wheel or type a code"), (394, "Enter to keep  ·  Esc to cancel")):
+        draw_text(p, (SIZE[0] - text_width(small, hint)) / 2, y, hint, small, white(150))
 
 
 class Wheel(QQuickPaintedItem):
@@ -67,12 +105,14 @@ class Wheel(QQuickPaintedItem):
         super().__init__(parent)
         self.setAcceptedMouseButtons(Qt.MouseButton.LeftButton)
         self._dragging = False
+        self._entry = HexEntry()
 
     def paint(self, p):
-        draw_wheel_panel(p, self.rgb)
+        draw_wheel_panel(p, self.rgb, self._entry.digits)
 
     def show_color(self, rgb):
         self.rgb = tuple(rgb)
+        self._entry.digits = None
         self.update()
 
     @Slot()
@@ -98,10 +138,37 @@ class Wheel(QQuickPaintedItem):
         self._dragging = False
 
     def keyPressEvent(self, event):
+        held = event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier
+                                    | Qt.KeyboardModifier.MetaModifier)
         if event.key() == Qt.Key.Key_Escape:
             self.cancelled.emit()
         elif event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-            self.accepted.emit()
+            self._enter()
+        elif event.key() == Qt.Key.Key_Backspace:
+            self._entry.backspace(self.rgb)
+            self._typed()
+        elif event.matches(QKeySequence.StandardKey.Paste):
+            self._entry.type(QGuiApplication.clipboard().text()[:64])
+            self._typed()
+        elif not held:  # the hotkey that opens the wheel contains a B
+            self._entry.type(event.text())
+            self._typed()
+
+    def _typed(self):
+        rgb = self._entry.color()
+        if rgb:
+            self.rgb = rgb
+            self.picked.emit(rgb)
+        self.update()
+
+    def _enter(self):
+        """Close, unless a code is half typed."""
+        if self._entry.digits:
+            rgb = self._entry.color(short=True)
+            if rgb is None:
+                return
+            self.rgb = rgb
+        self.accepted.emit()
 
 
 class Picker(QObject):

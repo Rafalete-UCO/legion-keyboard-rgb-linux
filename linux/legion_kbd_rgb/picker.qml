@@ -18,5 +18,5 @@ Window {
     LayerShell.Window.wantsToBeOnActiveScreen: true
     MouseArea { anchors.fill: parent; onPressed: wheel.accept() }
     // Size: SIZE in picker.py.
-    Wheel { id: wheel; objectName: "wheel"; width: 320; height: 392; anchors.centerIn: parent; focus: true }
+    Wheel { id: wheel; objectName: "wheel"; width: 320; height: 424; anchors.centerIn: parent; focus: true }
 }

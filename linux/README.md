@@ -33,7 +33,7 @@ Uninstall with `systemctl --user disable --now legion-kbd-rgb`, `sudo systemctl 
 
 Tap **Ctrl+Alt+B** for Off → Solid → Aurora. Hold it to adjust:
 
-- **Solid** opens a color wheel. Click or drag with the mouse and the keyboard follows live; the center is white. Click outside or press Enter to keep the color, or Esc to cancel. The wheel is also in the tray menu. (The Windows version sweeps through the hues instead.)
+- **Solid** opens a color wheel. Click or drag with the mouse and the keyboard follows live; the center is white. You can also type or paste a code such as `FF8800` (or `F80` and Enter). Click outside or press Enter to keep the color, or Esc to cancel. The wheel is also in the tray menu. (The Windows version sweeps through the hues instead.)
 - **Aurora** steps the speed. Release to keep it.
 
 Everything is also available from the command line:
