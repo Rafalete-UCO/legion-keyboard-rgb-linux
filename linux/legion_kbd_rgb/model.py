@@ -14,7 +14,6 @@ DEFAULT_SOLID = (0x58, 0x05, 0xFF)  # firmware default of the Legion 5 15AHP11
 MIN_CYCLE, MAX_CYCLE, DEFAULT_CYCLE = 2, 20, 8  # Aurora: seconds per color cycle
 
 HOLD_THRESHOLD = 0.4      # shorter press = tap (next mode)
-PICK_CYCLE = 6.0          # seconds per trip around the hue wheel while holding
 SPEED_STEP = 0.35         # while holding in Aurora, move one step this often
 MAX_HOLD = 30.0           # give up if the release never arrives
 
@@ -25,12 +24,13 @@ class Mode(enum.IntEnum):
     AURORA = 2
 
 
-def hsv(hue):
-    return tuple(int(c * 255) for c in colorsys.hsv_to_rgb(hue % 360 / 360, 1, 1))
+def hsv(hue, sat=1.0):
+    return tuple(int(c * 255) for c in colorsys.hsv_to_rgb(hue % 360 / 360, sat, 1))
 
 
-def hue_of(rgb):
-    return colorsys.rgb_to_hsv(*(c / 255 for c in rgb))[0] * 360
+def hue_sat_of(rgb):
+    hue, sat, _ = colorsys.rgb_to_hsv(*(c / 255 for c in rgb))
+    return hue * 360, sat
 
 
 def hex_of(rgb):
@@ -82,10 +82,11 @@ class Settings:
 
 
 class Controller:
-    """Turns hotkey press/release into mode changes and live adjustments.
+    """Turns hotkey press/release into mode changes and adjustments.
 
-    `view` receives render(settings), show_mode(settings), show_adjust(settings, hue),
-    and set_ticking(bool); while ticking, tick() must be called about every 30 ms.
+    Tap: next mode. Hold: open the color wheel in Solid, step the speed in Aurora.
+    `view` receives render(settings), show_mode(settings), show_adjust(settings),
+    open_picker(settings) and set_ticking(bool); while ticking, tick() must be called about every 30 ms.
     """
 
     def __init__(self, settings, view, state_file, clock=time.monotonic):
@@ -95,8 +96,6 @@ class Controller:
         self.clock = clock
         self.adjusting = False
         self._pressed_at = None
-        self._hue = 0.0
-        self._last_tick = 0.0
         self._last_step = 0.0
 
     def apply(self, mode=None, show=True):
@@ -106,6 +105,15 @@ class Controller:
         if show:
             self.view.show_mode(self.settings)
         self.settings.save(self.state_file)
+
+    def preview_solid(self, rgb):
+        """Show a color on the keyboard without saving it yet."""
+        self.settings.mode, self.settings.solid = Mode.SOLID, tuple(rgb)
+        self.view.render(self.settings)
+
+    def set_solid(self, rgb):
+        self.settings.solid = tuple(rgb)
+        self.apply(Mode.SOLID)
 
     def next(self):
         self.apply((self.settings.mode + 1) % 3)
@@ -137,23 +145,21 @@ class Controller:
         if not self.adjusting:
             if now - self._pressed_at < HOLD_THRESHOLD:
                 return
+            if self.settings.mode == Mode.SOLID:
+                self._pressed_at = None  # the wheel stays open; the release means nothing
+                self.view.set_ticking(False)
+                self.view.open_picker(self.settings)
+                return
             self.adjusting = True
-            self._hue = hue_of(self.settings.solid)
-            self._last_tick = now
             self._last_step = float("-inf")  # first speed step happens immediately
         if now - self._pressed_at > MAX_HOLD:
             log.warning("No key release received after %d s; keeping the current value", MAX_HOLD)
             self.release()
             return
         s = self.settings
-        if s.mode == Mode.AURORA:
-            if now - self._last_step < SPEED_STEP:
-                return
-            self._last_step = now
-            s.cycle = MAX_CYCLE if s.cycle <= MIN_CYCLE else s.cycle - 1
-        else:
-            self._hue = (self._hue + (now - self._last_tick) * 360 / PICK_CYCLE) % 360
-            self._last_tick = now
-            s.solid = hsv(self._hue)
+        if now - self._last_step < SPEED_STEP:
+            return
+        self._last_step = now
+        s.cycle = MAX_CYCLE if s.cycle <= MIN_CYCLE else s.cycle - 1
         self.view.render(s)
-        self.view.show_adjust(s, self._hue)
+        self.view.show_adjust(s)

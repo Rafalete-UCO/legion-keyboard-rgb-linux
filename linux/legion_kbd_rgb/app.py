@@ -17,6 +17,7 @@ from .hyprland import GlobalShortcut
 from .model import (DEFAULT_SOLID, Controller, Mode, Settings, clamp_cycle, default_state_file,
                     hex_of, parse_hex)
 from .osd import Osd
+from .picker import Picker
 from .worker import LightingWorker
 
 log = logging.getLogger(__name__)
@@ -34,6 +35,7 @@ class Daemon(QObject):
         self._ticker = QTimer(self, interval=30)
         state_file = default_state_file()
         self.controller = Controller(Settings.load(state_file), self, state_file)
+        self.picker = Picker(self.controller.preview_solid, self.controller.set_solid, self)
         self._ticker.timeout.connect(self.controller.tick)
 
         self.server = QLocalServer(self)
@@ -63,10 +65,15 @@ class Daemon(QObject):
             self.tray.setToolTip(f"LegionKbdRgb - {LABELS[s.mode]}")
 
     def show_mode(self, s):
+        self.picker.close()
         self.osd.show_mode(s)
 
-    def show_adjust(self, s, hue):
-        self.osd.show_adjust(s, hue)
+    def show_adjust(self, s):
+        self.osd.show_adjust(s)
+
+    def open_picker(self, s):
+        self.osd.hide()
+        self.picker.open(s.solid)
 
     def set_ticking(self, on):
         self._ticker.start() if on else self._ticker.stop()
@@ -101,7 +108,8 @@ class Daemon(QObject):
             menu.addAction(action)
             self._mode_actions[mode] = action
         menu.addSeparator()
-        menu.addAction("Reset solid color to default", lambda: self._solid(DEFAULT_SOLID))
+        menu.addAction("Choose color...", self._pick)
+        menu.addAction("Reset solid color to default", lambda: self.controller.set_solid(DEFAULT_SOLID))
         menu.addAction("Exit", QApplication.quit)
         return menu
 
@@ -149,9 +157,9 @@ class Daemon(QObject):
         conn.write(reply.encode() + b"\n")
         conn.disconnectFromServer()
 
-    def _solid(self, color):
-        self.controller.settings.solid = color
-        self.controller.apply(Mode.SOLID)
+    def _pick(self):
+        self.controller.preview_solid(self.controller.settings.solid)
+        self.open_picker(self.controller.settings)
 
     def _command(self, name, arg=None):
         c = self.controller
@@ -160,7 +168,9 @@ class Daemon(QObject):
         elif name == "off":
             c.apply(Mode.OFF)
         elif name == "solid":
-            self._solid(parse_hex(arg) if arg else c.settings.solid)
+            c.set_solid(parse_hex(arg) if arg else c.settings.solid)
+        elif name == "pick":
+            self._pick()
         elif name == "aurora":
             if arg:
                 c.settings.cycle = clamp_cycle(arg)
@@ -212,20 +222,22 @@ def render_previews(prefix):
     """Development aid: write the OSD states to PNG files without showing a window."""
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
     from PySide6.QtGui import QColor, QImage, QPainter
-    from .model import hsv
     from .osd import MAX_H, W, PanelPainter
+    from .picker import SIZE, draw_wheel_panel
     app = QApplication(sys.argv[:1])  # noqa: F841 - fonts need an application
-    for name, panel in {
-        "off": PanelPainter(Mode.OFF, DEFAULT_SOLID),
-        "solid": PanelPainter(Mode.SOLID, DEFAULT_SOLID),
-        "aurora": PanelPainter(Mode.AURORA, DEFAULT_SOLID),
-        "solid-adjust": PanelPainter(Mode.SOLID, hsv(160), adjusting=True, hue=160),
-        "aurora-adjust": PanelPainter(Mode.AURORA, DEFAULT_SOLID, 5, adjusting=True),
-    }.items():
-        image = QImage(W + 40, MAX_H + 40, QImage.Format.Format_ARGB32_Premultiplied)
+    previews = {
+        "off": PanelPainter(Mode.OFF, DEFAULT_SOLID).draw,
+        "solid": PanelPainter(Mode.SOLID, DEFAULT_SOLID).draw,
+        "aurora": PanelPainter(Mode.AURORA, DEFAULT_SOLID).draw,
+        "aurora-adjust": PanelPainter(Mode.AURORA, DEFAULT_SOLID, 5, adjusting=True).draw,
+        "wheel": lambda p: draw_wheel_panel(p, DEFAULT_SOLID),
+    }
+    for name, draw in previews.items():
+        w, h = SIZE if name == "wheel" else (W, MAX_H)
+        image = QImage(w + 40, h + 40, QImage.Format.Format_ARGB32_Premultiplied)
         image.fill(QColor(70, 90, 120))
         painter = QPainter(image)
         painter.translate(20, 20)
-        panel.draw(painter)
+        draw(painter)
         painter.end()
         image.save(f"{prefix}-{name}.png")

@@ -7,7 +7,7 @@ from PySide6.QtGui import QColor, QFont, QFontMetricsF, QLinearGradient, QPainte
 from PySide6.QtQml import QQmlApplicationEngine, qmlRegisterType
 from PySide6.QtQuick import QQuickPaintedItem
 
-from .model import DEFAULT_CYCLE, MAX_CYCLE, MIN_CYCLE, Mode, hex_of, hsv, hue_of
+from .model import DEFAULT_CYCLE, MAX_CYCLE, MIN_CYCLE, Mode, hex_of, hsv, hue_sat_of
 
 W, HEADER_H, CHIPS_H, HINT_H, PICKER_H, BOTTOM_PAD, PAD, RADIUS = 440, 42, 54, 34, 104, 8, 16, 20
 MAX_H = HEADER_H + CHIPS_H + HINT_H + PICKER_H + BOTTOM_PAD
@@ -16,27 +16,46 @@ HOTKEY = "Ctrl+Alt+B"
 NAMES = ("Off", "Solid", "Aurora")
 
 
-def _white(alpha):
+def white(alpha):
     return QColor(255, 255, 255, alpha)
 
 
-def _font(px, weight=QFont.Weight.Normal, mono=False):
-    font = QFont("monospace" if mono else "Noto Sans")
-    font.setPixelSize(px)
-    font.setWeight(weight)
-    return font
+def font(px, bold=False, mono=False):
+    f = QFont("monospace" if mono else "Noto Sans")
+    f.setPixelSize(px)
+    f.setWeight(QFont.Weight.DemiBold if bold else QFont.Weight.Normal)
+    return f
 
 
-def _width(font, text):
-    return QFontMetricsF(font).horizontalAdvance(text)
+def text_width(f, text):
+    return QFontMetricsF(f).horizontalAdvance(text)
+
+
+def draw_box(p, rect, radius, brush, border):
+    p.setPen(QPen(border, 1) if border else Qt.PenStyle.NoPen)
+    p.setBrush(brush)
+    p.drawRoundedRect(rect, radius, radius)
+
+
+def draw_text(p, x, center_y, text, f, color):
+    fm = QFontMetricsF(f)
+    p.setFont(f)
+    p.setPen(color)
+    p.drawText(QPointF(x, center_y + (fm.ascent() - fm.descent()) / 2), text)
+
+
+def draw_dot(p, center, radius, brush, pen=None):
+    p.setPen(pen or Qt.PenStyle.NoPen)
+    p.setBrush(brush)
+    p.drawEllipse(center, radius, radius)
 
 
 class PanelPainter:
     """Draws the panel for one state; shared by the live OSD and the render-osd preview."""
 
-    def __init__(self, mode=Mode.OFF, solid=(0, 0, 0), cycle=DEFAULT_CYCLE, adjusting=False, hue=0.0):
+    def __init__(self, mode=Mode.OFF, solid=(0, 0, 0), cycle=DEFAULT_CYCLE, adjusting=False):
         self.mode, self.solid, self.cycle = mode, solid, cycle
-        self.adjusting, self.hue = adjusting, hue
+        self.adjusting = adjusting
 
     def draw(self, p):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -45,50 +64,31 @@ class PanelPainter:
         background = QLinearGradient(panel.topLeft(), panel.bottomLeft())
         background.setColorAt(0, QColor(32, 32, 40, 236))
         background.setColorAt(1, QColor(20, 20, 26, 236))
-        self._box(p, panel, RADIUS, background, _white(40))
+        draw_box(p, panel, RADIUS, background, white(40))
 
-        self._text(p, PAD + 2, 22, "KEYBOARD BACKLIGHT", _font(12, QFont.Weight.DemiBold), _white(150))
+        draw_text(p, PAD + 2, 22, "KEYBOARD BACKLIGHT", font(12, bold=True), white(150))
         self._chips(p)
         self._hint(p, HEADER_H + CHIPS_H + 15, "Press", "to switch mode")
         if self.mode == Mode.OFF:
             return
 
         top = HEADER_H + CHIPS_H + HINT_H
-        p.setPen(QPen(_white(28), 1))
+        p.setPen(QPen(white(28), 1))
         p.drawLine(QPointF(PAD + 6, top), QPointF(W - PAD - 6, top))
         bar = QRectF(PAD + 10, top + 18, W - 2 * (PAD + 10), 14)
         if self.mode == Mode.SOLID:
             self._hue_bar(p, bar)
         else:
             self._speed_bar(p, bar)
-        what = "color" if self.mode == Mode.SOLID else "speed"
         if self.adjusting:
-            self._hint(p, bar.bottom() + 53, "Release", f"to keep this {what}")
+            self._hint(p, bar.bottom() + 53, "Release", "to keep this speed")
         else:
-            self._hint(p, bar.bottom() + 53, "Hold", f"to adjust the {what}")
-
-    @staticmethod
-    def _box(p, rect, radius, brush, border):
-        p.setPen(QPen(border, 1) if border else Qt.PenStyle.NoPen)
-        p.setBrush(brush)
-        p.drawRoundedRect(rect, radius, radius)
-
-    @staticmethod
-    def _text(p, x, center_y, text, font, color):
-        fm = QFontMetricsF(font)
-        p.setFont(font)
-        p.setPen(color)
-        p.drawText(QPointF(x, center_y + (fm.ascent() - fm.descent()) / 2), text)
-
-    @staticmethod
-    def _dot(p, center, radius, brush, pen=None):
-        p.setPen(pen or Qt.PenStyle.NoPen)
-        p.setBrush(brush)
-        p.drawEllipse(center, radius, radius)
+            self._hint(p, bar.bottom() + 53, "Hold",
+                       "to choose the color" if self.mode == Mode.SOLID else "to adjust the speed")
 
     def _marker(self, p, x, y, color, ring):
-        self._dot(p, QPointF(x, y + 2), 10, QColor(0, 0, 0, 90))
-        self._dot(p, QPointF(x, y), 10, color, ring)
+        draw_dot(p, QPointF(x, y + 2), 10, QColor(0, 0, 0, 90))
+        draw_dot(p, QPointF(x, y), 10, color, ring)
 
     @staticmethod
     def _hue_gradient(rect, phase=0.0, alpha=255):
@@ -100,65 +100,65 @@ class PanelPainter:
     def _chips(self, p):
         gap, h = 8, CHIPS_H - 8
         w = (W - 2 * PAD - 2 * gap) / 3
-        font = _font(16, QFont.Weight.DemiBold)
+        label = font(16, bold=True)
         for mode, name in zip(Mode, NAMES):
             rect = QRectF(PAD + mode * (w + gap), HEADER_H, w, h)
             selected = mode == self.mode
             if selected:
-                self._box(p, rect, 11, _white(38), _white(60))
-            x = rect.x() + (w - (14 + 9 + _width(font, name))) / 2
+                draw_box(p, rect, 11, white(38), white(60))
+            x = rect.x() + (w - (14 + 9 + text_width(label, name))) / 2
             center = QPointF(x + 7, rect.center().y())
             alpha = 255 if selected else 140
             if mode == Mode.OFF:
-                self._dot(p, center, 6, Qt.BrushStyle.NoBrush, QPen(QColor(150, 150, 160, alpha), 2))
+                draw_dot(p, center, 6, Qt.BrushStyle.NoBrush, QPen(QColor(150, 150, 160, alpha), 2))
             elif mode == Mode.SOLID:
                 if selected:
-                    self._dot(p, center, 10, QColor(*self.solid, 70))
-                self._dot(p, center, 7, QColor(*self.solid, alpha))
+                    draw_dot(p, center, 10, QColor(*self.solid, 70))
+                draw_dot(p, center, 7, QColor(*self.solid, alpha))
             else:
                 phase = time.monotonic() * 360 / self.cycle % 360
                 box = QRectF(center.x() - 7, center.y() - 7, 14, 14)
-                self._dot(p, center, 7, self._hue_gradient(box, phase, alpha))
-            self._text(p, x + 23, center.y(), name, font, _white(255 if selected else 120))
+                draw_dot(p, center, 7, self._hue_gradient(box, phase, alpha))
+            draw_text(p, x + 23, center.y(), name, label, white(255 if selected else 120))
 
     def _hint(self, p, y, before, after):
         """Centered "<before> [hotkey] <after>" with the hotkey drawn as a keycap."""
-        font, gap, pad = _font(13), 7, 7
-        key_w = _width(font, HOTKEY) + 2 * pad
-        x = (W - (_width(font, before) + _width(font, after) + key_w + 2 * gap)) / 2
-        self._text(p, x, y, before, font, _white(150))
-        x += _width(font, before) + gap
-        self._box(p, QRectF(x, y - 11, key_w, 22), 6, _white(30), _white(70))
-        self._text(p, x + pad, y, HOTKEY, font, _white(230))
-        self._text(p, x + key_w + gap, y, after, font, _white(150))
+        small, gap, pad = font(13), 7, 7
+        key_w = text_width(small, HOTKEY) + 2 * pad
+        x = (W - (text_width(small, before) + text_width(small, after) + key_w + 2 * gap)) / 2
+        draw_text(p, x, y, before, small, white(150))
+        x += text_width(small, before) + gap
+        draw_box(p, QRectF(x, y - 11, key_w, 22), 6, white(30), white(70))
+        draw_text(p, x + pad, y, HOTKEY, small, white(230))
+        draw_text(p, x + key_w + gap, y, after, small, white(150))
 
     def _hue_bar(self, p, bar):
-        self._box(p, bar, 7, self._hue_gradient(bar), _white(50))
-        hue = self.hue if self.adjusting else hue_of(self.solid)
+        draw_box(p, bar, 7, self._hue_gradient(bar), white(50))
+        hue, _ = hue_sat_of(self.solid)
         color = QColor(*self.solid)
-        self._marker(p, bar.x() + hue / 360 * bar.width(), bar.center().y(), color, QPen(_white(255), 2.5))
-        font, text = _font(14, mono=True), hex_of(self.solid)
-        x, y = (W - (12 + 7 + _width(font, text))) / 2, bar.bottom() + 23
-        self._dot(p, QPointF(x + 6, y), 6, color)
-        self._text(p, x + 19, y, text, font, _white(200))
+        self._marker(p, bar.x() + hue / 360 * bar.width(), bar.center().y(), color, QPen(white(255), 2.5))
+        mono, text = font(14, mono=True), hex_of(self.solid)
+        x, y = (W - (12 + 7 + text_width(mono, text))) / 2, bar.bottom() + 23
+        draw_dot(p, QPointF(x + 6, y), 6, color)
+        draw_text(p, x + 19, y, text, mono, white(200))
 
     def _speed_bar(self, p, bar):
         steps = MAX_CYCLE - MIN_CYCLE
         mid, inset = bar.center().y(), bar.height() / 2
         step_w = (bar.width() - 2 * inset) / steps
         x = bar.x() + inset + (MAX_CYCLE - self.cycle) * step_w  # left = slow, right = fast
-        self._box(p, bar, 7, _white(26), _white(50))
-        self._box(p, QRectF(bar.x(), bar.y(), x - bar.x() + inset, bar.height()), 7,
+        draw_box(p, bar, 7, white(26), white(50))
+        draw_box(p, QRectF(bar.x(), bar.y(), x - bar.x() + inset, bar.height()), 7,
                   QColor(205, 208, 216, 150), None)
         for i in range(steps + 1):
             tick = bar.x() + inset + i * step_w
-            self._dot(p, QPointF(tick, mid), 1.5, QColor(20, 20, 26, 90) if tick <= x else _white(90))
+            draw_dot(p, QPointF(tick, mid), 1.5, QColor(20, 20, 26, 90) if tick <= x else white(90))
         self._marker(p, x, mid, QColor(236, 238, 242), QPen(QColor(150, 154, 164), 1.5))
-        y, small, mono = bar.bottom() + 23, _font(13), _font(14, mono=True)
-        self._text(p, bar.x(), y, "Slow", small, _white(110))
-        self._text(p, bar.right() - _width(small, "Fast"), y, "Fast", small, _white(110))
+        y, small, mono = bar.bottom() + 23, font(13), font(14, mono=True)
+        draw_text(p, bar.x(), y, "Slow", small, white(110))
+        draw_text(p, bar.right() - text_width(small, "Fast"), y, "Fast", small, white(110))
         value = f"{self.cycle} s / cycle"
-        self._text(p, (W - _width(mono, value)) / 2, y, value, mono, _white(200))
+        draw_text(p, (W - text_width(mono, value)) / 2, y, value, mono, white(200))
 
 
 class Panel(QQuickPaintedItem):
@@ -188,8 +188,12 @@ class Osd(QObject):
         self._hold = AFTER_PICK if self._panel.painter.adjusting else VISIBLE
         self._show(PanelPainter(s.mode, s.solid, s.cycle))
 
-    def show_adjust(self, s, hue):
-        self._show(PanelPainter(s.mode, s.solid, s.cycle, True, hue))
+    def show_adjust(self, s):
+        self._show(PanelPainter(s.mode, s.solid, s.cycle, True))
+
+    def hide(self):
+        self._frame.stop()
+        self._window.setVisible(False)
 
     def _show(self, painter):
         self._panel.painter = painter

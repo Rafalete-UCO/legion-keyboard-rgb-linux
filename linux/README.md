@@ -31,13 +31,17 @@ Uninstall with `systemctl --user disable --now legion-kbd-rgb`, `sudo systemctl 
 
 ## Use
 
-Tap **Ctrl+Alt+B** for Off → Solid → Aurora. Hold it in Solid or Aurora to sweep the color or the speed, and release to keep the value. The [main README](../README.md#how-to-use) has pictures.
+Tap **Ctrl+Alt+B** for Off → Solid → Aurora. Hold it to adjust:
+
+- **Solid** opens a color wheel. Click or drag with the mouse and the keyboard follows live; the center is white. Click outside or press Enter to keep the color, or Esc to cancel. The wheel is also in the tray menu. (The Windows version sweeps through the hues instead.)
+- **Aurora** steps the speed. Release to keep it.
 
 Everything is also available from the command line:
 
 ```sh
 legion-kbd-rgb next | off | status | quit
 legion-kbd-rgb solid '#FF8800'
+legion-kbd-rgb pick               # open the color wheel
 legion-kbd-rgb aurora 12          # seconds per color cycle, 2-20
 ```
 

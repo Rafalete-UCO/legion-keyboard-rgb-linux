@@ -10,10 +10,12 @@ from legion_kbd_rgb.model import Controller, Mode, Settings, hsv
 class View:
     def __init__(self):
         self.ticking = False
+        self.opened = 0
 
     def render(self, s): pass
     def show_mode(self, s): pass
-    def show_adjust(self, s, hue): pass
+    def show_adjust(self, s): pass
+    def open_picker(self, s): self.opened += 1
     def set_ticking(self, on): self.ticking = on
 
 
@@ -42,13 +44,16 @@ class ControllerTest(unittest.TestCase):
             seen.append(self.s.mode)
         self.assertEqual(seen, [Mode.SOLID, Mode.AURORA, Mode.OFF])
 
-    def test_hold_sweeps_color_and_keeps_mode(self):
+    def test_hold_in_solid_opens_wheel(self):
         c = self.make(Mode.SOLID, solid=(255, 0, 0))
-        c.press(); self.hold(c, 0.4 + 2); c.release()
-        self.assertEqual(self.s.mode, Mode.SOLID)
-        r, g, b = self.s.solid
-        self.assertGreater(g, 200)  # a third of the wheel: about green
-        self.assertFalse(self.view.ticking)
+        c.press(); self.hold(c, 0.5)
+        self.assertEqual(self.view.opened, 1)
+        self.hold(c, 1); c.release()
+        self.assertEqual((self.view.opened, self.view.ticking), (1, False))
+        self.assertEqual((self.s.mode, self.s.solid), (Mode.SOLID, (255, 0, 0)))
+        c.preview_solid((1, 2, 3))
+        self.assertFalse(self.file.exists())
+        c.set_solid((1, 2, 3))
         self.assertEqual(Settings.load(self.file), self.s)
 
     def test_hold_steps_speed_and_wraps(self):
@@ -57,7 +62,7 @@ class ControllerTest(unittest.TestCase):
         self.assertEqual((self.s.mode, self.s.cycle), (Mode.AURORA, 20))
 
     def test_lost_release_ends(self):
-        c = self.make(Mode.SOLID)
+        c = self.make(Mode.AURORA)
         c.press(); self.hold(c, 31)
         self.assertFalse(self.view.ticking or c.adjusting)
 
@@ -103,6 +108,18 @@ class LampTest(unittest.TestCase):
             l.close()
         self.assertEqual(len(calls), 3)
         self.assertEqual(self.modes, ["app", "app"])  # a re-enumerated device is claimed again
+
+
+class WheelTest(unittest.TestCase):
+    def test_points_and_colors(self):
+        from legion_kbd_rgb.picker import CENTER, WHEEL_R, color_at, point_of
+        x, y = CENTER.x(), CENTER.y()
+        self.assertEqual(color_at(x, y), (255, 255, 255))
+        self.assertEqual(color_at(x + WHEEL_R * 3, y), (255, 0, 0))  # clamped to the edge
+        for rgb in ((255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 128, 128)):
+            at = point_of(rgb)
+            for got, want in zip(color_at(at.x(), at.y()), rgb):
+                self.assertAlmostEqual(got, want, delta=2)
 
 
 class FirmwareModeTest(unittest.TestCase):
