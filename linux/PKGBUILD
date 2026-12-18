@@ -1,10 +1,10 @@
 # Builds from this checkout: run `makepkg -si` in this directory.
 pkgname=legion-kbd-rgb
 pkgver=1.1.2
-pkgrel=4
+pkgrel=5
 pkgdesc="Keyboard backlight control for Lenovo Legion laptops with a HID LampArray keyboard"
 arch=(any)
-url="https://github.com/nodi-inc/utils-legion-keyboard-rgb"
+url="https://github.com/Rafalete-UCO/utils-legion-keyboard-rgb"
 license=(MIT)
 depends=(python pyside6 layer-shell-qt noto-fonts)
 
