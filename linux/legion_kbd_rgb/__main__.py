@@ -12,10 +12,11 @@ usage: legion-kbd-rgb COMMAND
   solid [#RRGGBB]   solid color, optionally setting it
   pick              open the color wheel
   aurora [SECONDS]  color cycle, optionally setting its length (2-20)
+  brightness [N]    print the brightness, or set it: 60, +10 or -10 (10-100 %)
   status            print the current mode
   quit              stop the daemon
 """
-COMMANDS = {"next": 0, "off": 0, "solid": 1, "pick": 0, "aurora": 1, "status": 0, "quit": 0}
+COMMANDS = {"next": 0, "off": 0, "solid": 1, "pick": 0, "aurora": 1, "brightness": 1, "status": 0, "quit": 0}
 
 
 def socket_path():

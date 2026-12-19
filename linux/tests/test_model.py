@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest import mock
 
 from legion_kbd_rgb import firmware_mode, lamp
-from legion_kbd_rgb.model import Controller, Mode, Settings, hsv
+from legion_kbd_rgb.model import Controller, Mode, Settings, dim, hsv
 
 
 class View:
@@ -15,6 +15,7 @@ class View:
     def render(self, s): pass
     def show_mode(self, s): pass
     def show_adjust(self, s): pass
+    def show_brightness(self, s): pass
     def open_picker(self, s): self.opened += 1
     def set_ticking(self, on): self.ticking = on
 
@@ -65,6 +66,22 @@ class ControllerTest(unittest.TestCase):
         c = self.make(Mode.AURORA)
         c.press(); self.hold(c, 31)
         self.assertFalse(self.view.ticking or c.adjusting)
+
+    def test_brightness(self):
+        c = self.make(Mode.AURORA, brightness=90)
+        for _ in range(3):
+            c.step_brightness(1)
+        self.assertEqual(self.s.brightness, 100)
+        c.set_brightness(3)
+        self.assertEqual(Settings.load(self.file), self.s)
+        self.assertEqual(self.s.brightness, 10)
+        self.assertEqual(dim((255, 4, 0), 10), (26, 1, 0))
+        self.assertEqual(dim((1, 2, 255), 100), (1, 2, 255))
+
+    def test_state_from_older_version(self):
+        self.file.parent.mkdir()
+        self.file.write_text('{"mode": 1, "solid": "#010203", "cycle": 3}')
+        self.assertEqual(Settings.load(self.file), Settings(Mode.SOLID, (1, 2, 3), 3, 100))
 
     def test_bad_state_falls_back(self):
         self.file.parent.mkdir()
@@ -120,6 +137,14 @@ class WheelTest(unittest.TestCase):
             at = point_of(rgb)
             for got, want in zip(color_at(at.x(), at.y()), rgb):
                 self.assertAlmostEqual(got, want, delta=2)
+
+
+class SliderTest(unittest.TestCase):
+    def test_steps_and_ends(self):
+        from legion_kbd_rgb.picker import SLIDER, brightness_at
+        left, right = SLIDER.left(), SLIDER.right()
+        self.assertEqual([brightness_at(x) for x in (left - 50, left, right - 1, right + 50)], [10, 10, 100, 100])
+        self.assertEqual(brightness_at((left + right) / 2) % 5, 0)
 
 
 class HexEntryTest(unittest.TestCase):
