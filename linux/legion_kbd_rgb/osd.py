@@ -1,4 +1,5 @@
 """On-screen display: a click-through layer-shell panel near the bottom of the active monitor."""
+import math
 import time
 from pathlib import Path
 
@@ -7,7 +8,7 @@ from PySide6.QtGui import QColor, QFont, QFontMetricsF, QLinearGradient, QPainte
 from PySide6.QtQml import QQmlApplicationEngine, qmlRegisterType
 from PySide6.QtQuick import QQuickPaintedItem
 
-from .model import DEFAULT_CYCLE, MAX_CYCLE, MIN_CYCLE, Mode, hex_of, hsv, hue_sat_of
+from .model import DEFAULT_CYCLE, MAX_BRIGHTNESS, MAX_CYCLE, MIN_CYCLE, Mode, hex_of, hsv, hue_sat_of
 
 W, HEADER_H, CHIPS_H, HINT_H, PICKER_H, BOTTOM_PAD, PAD, RADIUS = 440, 42, 54, 34, 104, 8, 16, 20
 MAX_H = HEADER_H + CHIPS_H + HINT_H + PICKER_H + BOTTOM_PAD
@@ -50,12 +51,21 @@ def draw_dot(p, center, radius, brush, pen=None):
     p.drawEllipse(center, radius, radius)
 
 
+def draw_sun(p, center, color):
+    draw_dot(p, center, 2.8, color)
+    p.setPen(QPen(color, 1.3))
+    for i in range(8):
+        ray = QPointF(math.cos(i * math.pi / 4), math.sin(i * math.pi / 4))
+        p.drawLine(center + ray * 4.6, center + ray * 6.4)
+
+
 class PanelPainter:
     """Draws the panel for one state; shared by the live OSD and the render-osd preview."""
 
-    def __init__(self, mode=Mode.OFF, solid=(0, 0, 0), cycle=DEFAULT_CYCLE, adjusting=False):
+    def __init__(self, mode=Mode.OFF, solid=(0, 0, 0), cycle=DEFAULT_CYCLE, adjusting=False,
+                 brightness=MAX_BRIGHTNESS):
         self.mode, self.solid, self.cycle = mode, solid, cycle
-        self.adjusting = adjusting
+        self.adjusting, self.brightness = adjusting, brightness
 
     def draw(self, p):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -67,6 +77,7 @@ class PanelPainter:
         draw_box(p, panel, RADIUS, background, white(40))
 
         draw_text(p, PAD + 2, 22, "KEYBOARD BACKLIGHT", font(12, bold=True), white(150))
+        self._brightness(p)
         self._chips(p)
         self._hint(p, HEADER_H + CHIPS_H + 15, "Press", "to switch mode")
         if self.mode == Mode.OFF:
@@ -96,6 +107,15 @@ class PanelPainter:
         for i in range(7):
             gradient.setColorAt(i / 6, QColor(*hsv(i * 60 + phase), alpha))
         return gradient
+
+    def _brightness(self, p):
+        """Small meter at the right of the header."""
+        small, value = font(12), f"{self.brightness}%"
+        bar = QRectF(W - PAD - 2 - 34 - 8 - 70, 20, 70, 4)
+        draw_sun(p, QPointF(bar.x() - 14, 22), white(150))
+        draw_box(p, bar, 2, white(40), None)
+        draw_box(p, QRectF(bar.x(), bar.y(), bar.width() * self.brightness / 100, 4), 2, white(190), None)
+        draw_text(p, W - PAD - 2 - text_width(small, value), 22, value, small, white(150))
 
     def _chips(self, p):
         gap, h = 8, CHIPS_H - 8
@@ -186,10 +206,10 @@ class Osd(QObject):
 
     def show_mode(self, s):
         self._hold = AFTER_PICK if self._panel.painter.adjusting else VISIBLE
-        self._show(PanelPainter(s.mode, s.solid, s.cycle))
+        self._show(PanelPainter(s.mode, s.solid, s.cycle, brightness=s.brightness))
 
     def show_adjust(self, s):
-        self._show(PanelPainter(s.mode, s.solid, s.cycle, True))
+        self._show(PanelPainter(s.mode, s.solid, s.cycle, True, s.brightness))
 
     def hide(self):
         self._frame.stop()

@@ -37,9 +37,8 @@ Hold the hotkey for about 0.4 s in Solid mode and a color wheel opens. It stays 
 | Backspace | Edit the current code |
 | Ctrl+V | Paste a code |
 | Enter, or click outside the panel | Keep the color |
-| Esc | Cancel and restore the previous color |
+| Esc | Cancel and restore the previous color and brightness |
 
-The wheel selects hue and saturation. For a darker color, type its code, for example `400000`.
 
 ### Hold in Aurora: choose the speed
 
@@ -47,13 +46,26 @@ The wheel selects hue and saturation. For a darker color, type its code, for exa
 
 The speed steps from 20 s to 2 s per color cycle while you hold, then wraps back to the slowest. Release to keep it.
 
+### Brightness
+
+| In the panel | In the color wheel |
+|:---:|:---:|
+| <img src="docs/linux/dimmed.png" alt="Panel showing 40% brightness" width="400"> | <img src="docs/linux/wheel-brightness.png" alt="Color wheel with the brightness slider at 40%" width="240"> |
+
+Brightness goes from 10 % to 100 % and applies to both Solid and Aurora. Change it with any of these:
+
+- **Ctrl+Alt+Up / Ctrl+Alt+Down**, once [bound in Hyprland](#3-bind-the-hotkeys-in-hyprland);
+- the slider in the color wheel, the mouse wheel over it, or the Up / Down keys while it is open;
+- *Brighter* and *Dimmer* in the tray menu;
+- `legion-kbd-rgb brightness 60`, `+10` or `-10`.
+
 ### Tray icon
 
 <p align="center"><img src="docs/linux/tray-menu.png" alt="Tray menu" width="202"></p>
 
-Left-click selects the next mode. The menu selects a mode, opens the color wheel or restores the default color. Its look depends on your desktop.
+Left-click selects the next mode. The menu selects a mode, changes the brightness, opens the color wheel or restores the default color. Its look depends on your desktop.
 
-The mode, color and speed are saved on every change and restored at login.
+The mode, color, speed and brightness are saved on every change and restored at login.
 
 ## Compatibility
 
@@ -91,18 +103,22 @@ sudo systemctl enable --now legion-kbd-rgb-firmware.socket
 systemctl --user enable --now legion-kbd-rgb
 ```
 
-### 3. Bind the hotkey in Hyprland
+### 3. Bind the hotkeys in Hyprland
 
 Lua configuration:
 
 ```lua
 hl.bind("CTRL + ALT + B", hl.dsp.global("legion-kbd-rgb:toggle"), { locked = true })
+hl.bind("CTRL + ALT + Up", hl.dsp.exec_cmd("legion-kbd-rgb brightness +10"), { locked = true, repeating = true })
+hl.bind("CTRL + ALT + Down", hl.dsp.exec_cmd("legion-kbd-rgb brightness -10"), { locked = true, repeating = true })
 ```
 
 Classic `hyprland.conf`:
 
 ```ini
 bindl = CTRL ALT, B, global, legion-kbd-rgb:toggle
+bindel = CTRL ALT, Up, exec, legion-kbd-rgb brightness +10
+bindel = CTRL ALT, Down, exec, legion-kbd-rgb brightness -10
 ```
 
 ### Update
@@ -123,7 +139,7 @@ sudo systemctl disable --now legion-kbd-rgb-firmware.socket
 sudo pacman -R legion-kbd-rgb
 ```
 
-Stopping the service hands the keyboard back to its firmware. Remove the hotkey from your Hyprland configuration too.
+Stopping the service hands the keyboard back to its firmware. Remove the hotkeys from your Hyprland configuration too.
 
 ## Command line
 
@@ -133,6 +149,7 @@ legion-kbd-rgb off               backlight off
 legion-kbd-rgb solid [#RRGGBB]   solid color, optionally setting it
 legion-kbd-rgb pick              open the color wheel
 legion-kbd-rgb aurora [SECONDS]  color cycle, optionally setting its length (2-20)
+legion-kbd-rgb brightness [N]    print the brightness, or set it: 60, +10 or -10
 legion-kbd-rgb status            print the current mode
 legion-kbd-rgb quit              stop the daemon
 ```
@@ -163,7 +180,7 @@ flowchart LR
     S -- "operation 0xAA" --> V[USB interface 00<br>Lenovo Spectrum + keyboard]
 ```
 
-- **Colors** go to a standard HID LampArray collection (usage page `0x59`) through `hidraw`: report 6 turns autonomous mode off and report 5 sets the color. Aurora sends about 30 updates per second. Static modes are re-applied every 5 seconds.
+- **Colors** go to a standard HID LampArray collection (usage page `0x59`) through `hidraw`: report 6 turns autonomous mode off and report 5 sets the color. Aurora sends about 30 updates per second. Static modes are re-applied every 5 seconds. Brightness is applied by scaling the color, because this controller has a single intensity level.
 - **The firmware switch.** The 15AHP11 firmware accepts those reports without error but keeps showing its own profile until it receives Lenovo Spectrum operation `0xAA`: `07 AA C0 03 00`, in a report of exactly 960 bytes. Value `01` gives control back. This was [first reported for the Legion Pro 7 16IAX10H](https://github.com/LenovoLegionToolkit-Team/LenovoLegionToolkit/issues/555). The daemon sends it at startup, after resume, on reconnection and on mode changes.
 - **Permissions.** That switch goes to an interface that is also a keyboard, so it stays closed to normal users. A socket-activated root helper can send only those two fixed reports, and only to `048D:C615`. Any local program can ask it to switch between the two modes, and nothing else. The udev rule opens just the lighting interface, to the user at the seat.
 - **The hotkey** uses Hyprland's global shortcuts protocol, because plain `release` binds do not fire when Ctrl or Alt is let go before B.

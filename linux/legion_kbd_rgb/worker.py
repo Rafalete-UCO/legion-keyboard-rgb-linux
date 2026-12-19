@@ -4,7 +4,7 @@ import threading
 import time
 
 from .lamp import Lamp
-from .model import Mode, hsv
+from .model import MAX_BRIGHTNESS, Mode, dim, hsv
 
 log = logging.getLogger(__name__)
 
@@ -16,7 +16,7 @@ class LightingWorker:
     def __init__(self, lamp=None):
         self._lamp = lamp or Lamp()
         self._cond = threading.Condition()
-        self._request = (Mode.OFF, (0, 0, 0), 8)
+        self._request = (Mode.OFF, (0, 0, 0), 8, MAX_BRIGHTNESS)
         self._dirty = True
         self._claim = False
         self._stopping = False
@@ -25,11 +25,11 @@ class LightingWorker:
     def start(self):
         self._thread.start()
 
-    def set(self, mode, solid, cycle):
+    def set(self, mode, solid, cycle, brightness):
         with self._cond:
             # Fn+Space can give the keyboard back to the firmware; changing mode reclaims it.
             self._claim |= mode != self._request[0]
-            self._request = (mode, solid, cycle)
+            self._request = (mode, solid, cycle, brightness)
             self._dirty = True
             self._cond.notify()
 
@@ -52,7 +52,7 @@ class LightingWorker:
             with self._cond:
                 if self._stopping:
                     break
-                mode, color, cycle = self._request
+                mode, color, cycle, brightness = self._request
                 self._dirty = False
                 claim, self._claim = self._claim, False
             if claim:
@@ -65,7 +65,7 @@ class LightingWorker:
                 color = (0, 0, 0)
             last = now
             try:
-                self._lamp.set_color(color)
+                self._lamp.set_color(dim(color, brightness))
                 if failures:
                     log.info("Keyboard available again")
                 failures = 0

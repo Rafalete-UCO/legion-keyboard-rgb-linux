@@ -12,6 +12,7 @@ log = logging.getLogger(__name__)
 
 DEFAULT_SOLID = (0x58, 0x05, 0xFF)  # firmware default of the Legion 5 15AHP11
 MIN_CYCLE, MAX_CYCLE, DEFAULT_CYCLE = 2, 20, 8  # Aurora: seconds per color cycle
+MIN_BRIGHTNESS, MAX_BRIGHTNESS, BRIGHTNESS_STEP = 10, 100, 10  # percent
 
 HOLD_THRESHOLD = 0.4      # shorter press = tap (next mode)
 SPEED_STEP = 0.35         # while holding in Aurora, move one step this often
@@ -44,6 +45,15 @@ def parse_hex(text):
     return tuple(bytes.fromhex(digits))
 
 
+def clamp_brightness(percent):
+    return max(MIN_BRIGHTNESS, min(MAX_BRIGHTNESS, int(percent)))
+
+
+def dim(rgb, brightness):
+    """Scale a color; a channel that is on never drops to zero, so dark colors keep their hue."""
+    return tuple(max(1, round(c * brightness / 100)) if c else 0 for c in rgb)
+
+
 def clamp_cycle(seconds):
     return max(MIN_CYCLE, min(MAX_CYCLE, int(seconds)))
 
@@ -58,12 +68,14 @@ class Settings:
     mode: Mode = Mode.AURORA
     solid: tuple = DEFAULT_SOLID
     cycle: int = DEFAULT_CYCLE
+    brightness: int = MAX_BRIGHTNESS
 
     @classmethod
     def load(cls, path):
         try:
             data = json.loads(path.read_text())
-            return cls(Mode(data["mode"]), parse_hex(data["solid"]), clamp_cycle(data["cycle"]))
+            return cls(Mode(data["mode"]), parse_hex(data["solid"]), clamp_cycle(data["cycle"]),
+                       clamp_brightness(data.get("brightness", MAX_BRIGHTNESS)))
         except FileNotFoundError:
             return cls()
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
@@ -71,7 +83,8 @@ class Settings:
             return cls()
 
     def save(self, path):
-        data = {"mode": int(self.mode), "solid": hex_of(self.solid), "cycle": self.cycle}
+        data = {"mode": int(self.mode), "solid": hex_of(self.solid), "cycle": self.cycle,
+                "brightness": self.brightness}
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             tmp = path.with_suffix(".tmp")
@@ -86,7 +99,7 @@ class Controller:
 
     Tap: next mode. Hold: open the color wheel in Solid, step the speed in Aurora.
     `view` receives render(settings), show_mode(settings), show_adjust(settings),
-    open_picker(settings) and set_ticking(bool); while ticking, tick() must be called about every 30 ms.
+    show_brightness(settings), open_picker(settings) and set_ticking(bool); while ticking, tick() must be called about every 30 ms.
     """
 
     def __init__(self, settings, view, state_file, clock=time.monotonic):
@@ -110,6 +123,18 @@ class Controller:
         """Show a color on the keyboard without saving it yet."""
         self.settings.mode, self.settings.solid = Mode.SOLID, tuple(rgb)
         self.view.render(self.settings)
+
+    def preview_brightness(self, percent):
+        self.settings.brightness = clamp_brightness(percent)
+        self.view.render(self.settings)
+
+    def set_brightness(self, percent):
+        self.preview_brightness(percent)
+        self.view.show_brightness(self.settings)
+        self.settings.save(self.state_file)
+
+    def step_brightness(self, direction):
+        self.set_brightness(self.settings.brightness + direction * BRIGHTNESS_STEP)
 
     def set_solid(self, rgb):
         self.settings.solid = tuple(rgb)

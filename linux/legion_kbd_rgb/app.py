@@ -35,7 +35,8 @@ class Daemon(QObject):
         self._ticker = QTimer(self, interval=30)
         state_file = default_state_file()
         self.controller = Controller(Settings.load(state_file), self, state_file)
-        self.picker = Picker(self.controller.preview_solid, self.controller.set_solid, self)
+        self.picker = Picker(self.controller.preview_solid, self.controller.preview_brightness,
+                             self._on_picked, self)
         self._ticker.timeout.connect(self.controller.tick)
 
         self.server = QLocalServer(self)
@@ -58,7 +59,7 @@ class Daemon(QObject):
 
     # ---- Controller view ----
     def render(self, s):
-        self.worker.set(s.mode, s.solid, s.cycle)
+        self.worker.set(s.mode, s.solid, s.cycle, s.brightness)
         for mode, action in self._mode_actions.items():
             action.setChecked(mode == s.mode)
         if self.tray:
@@ -71,9 +72,19 @@ class Daemon(QObject):
     def show_adjust(self, s):
         self.osd.show_adjust(s)
 
+    def show_brightness(self, s):
+        if self.picker.is_open():
+            self.picker.show_brightness(s.brightness)
+        else:
+            self.osd.show_mode(s)
+
     def open_picker(self, s):
         self.osd.hide()
-        self.picker.open(s.solid)
+        self.picker.open(s.solid, s.brightness)
+
+    def _on_picked(self, rgb, brightness):
+        self.controller.preview_brightness(brightness)
+        self.controller.set_solid(rgb)
 
     def set_ticking(self, on):
         self._ticker.start() if on else self._ticker.stop()
@@ -107,6 +118,9 @@ class Daemon(QObject):
             action.triggered.connect(lambda _=False, m=mode: self.controller.apply(m))
             menu.addAction(action)
             self._mode_actions[mode] = action
+        menu.addSeparator()
+        menu.addAction("Brighter", lambda: self.controller.step_brightness(1))
+        menu.addAction("Dimmer", lambda: self.controller.step_brightness(-1))
         menu.addSeparator()
         menu.addAction("Choose color...", self._pick)
         menu.addAction("Reset solid color to default", lambda: self.controller.set_solid(DEFAULT_SOLID))
@@ -175,9 +189,14 @@ class Daemon(QObject):
             if arg:
                 c.settings.cycle = clamp_cycle(arg)
             c.apply(Mode.AURORA)
+        elif name == "brightness":
+            if arg is None:
+                return f"{c.settings.brightness}%"
+            relative = c.settings.brightness if arg[0] in "+-" else 0
+            c.set_brightness(relative + int(arg.removesuffix("%")))
         elif name == "status":
             s = c.settings
-            return f"{s.mode.name.lower()} color={hex_of(s.solid)} cycle={s.cycle}s"
+            return f"{s.mode.name.lower()} color={hex_of(s.solid)} cycle={s.cycle}s brightness={s.brightness}%"
         elif name == "quit":
             QTimer.singleShot(0, QApplication.quit)
         else:
@@ -235,6 +254,8 @@ def render_previews(prefix):
         "aurora": (osd, PanelPainter(Mode.AURORA, DEFAULT_SOLID).draw),
         "aurora-adjust": (osd, PanelPainter(Mode.AURORA, DEFAULT_SOLID, 5, adjusting=True).draw),
         "wheel": (SIZE, lambda p: draw_wheel_panel(p, DEFAULT_SOLID)),
+        "dimmed": (osd, PanelPainter(Mode.SOLID, orange, brightness=40).draw),
+        "wheel-brightness": (SIZE, lambda p: draw_wheel_panel(p, orange, brightness=40)),
         "wheel-typing": (SIZE, lambda p: draw_wheel_panel(p, DEFAULT_SOLID, "FF8")),
         "wheel-typed": (SIZE, lambda p: draw_wheel_panel(p, orange, "FF8800")),
     }
