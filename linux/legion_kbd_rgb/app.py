@@ -36,7 +36,7 @@ class Daemon(QObject):
         state_file = default_state_file()
         self.controller = Controller(Settings.load(state_file), self, state_file)
         self.picker = Picker(self.controller.preview_solid, self.controller.preview_brightness,
-                             self._on_picked, self)
+                             self.controller.accept_wheel, self.controller.cancel_wheel, self)
         self._ticker.timeout.connect(self.controller.tick)
 
         self.server = QLocalServer(self)
@@ -81,10 +81,6 @@ class Daemon(QObject):
     def open_picker(self, s):
         self.osd.hide()
         self.picker.open(s.solid, s.brightness)
-
-    def _on_picked(self, rgb, brightness):
-        self.controller.preview_brightness(brightness)
-        self.controller.set_solid(rgb)
 
     def set_ticking(self, on):
         self._ticker.start() if on else self._ticker.stop()
@@ -172,8 +168,7 @@ class Daemon(QObject):
         conn.disconnectFromServer()
 
     def _pick(self):
-        self.controller.preview_solid(self.controller.settings.solid)
-        self.open_picker(self.controller.settings)
+        self.controller.open_wheel()
 
     def _command(self, name, arg=None):
         c = self.controller
