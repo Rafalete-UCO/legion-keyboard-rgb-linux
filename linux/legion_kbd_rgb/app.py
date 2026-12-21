@@ -31,7 +31,7 @@ class Daemon(QObject):
     def __init__(self, socket_path):
         super().__init__()
         self.worker = LightingWorker()
-        self.osd = Osd(self)
+        self.osd = Osd(self, self.worker.phase)
         self.tray = None
         self._ticker = QTimer(self, interval=30)
         self.controller = Controller(FileSettingsStore(default_state_file()), self)
@@ -59,7 +59,7 @@ class Daemon(QObject):
 
     # ---- Controller view ----
     def render(self, s):
-        self.worker.set(s.mode, s.solid, s.cycle, s.brightness)
+        self.worker.apply(s)
         for mode, action in self._mode_actions.items():
             action.setChecked(mode == s.mode)
         if self.tray:
@@ -201,7 +201,7 @@ class Daemon(QObject):
     def on_prepare_for_sleep(self, sleeping):
         if not sleeping:
             log.info("Resumed from sleep")
-            self.worker.kick()
+            self.worker.reapply()
 
 
 def _quit_on_signals(app):

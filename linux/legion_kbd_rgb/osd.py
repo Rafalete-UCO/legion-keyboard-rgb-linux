@@ -8,6 +8,7 @@ from PySide6.QtGui import QColor, QFont, QFontMetricsF, QLinearGradient, QPainte
 from PySide6.QtQml import QQmlApplicationEngine, qmlRegisterType
 from PySide6.QtQuick import QQuickPaintedItem
 
+from .frame import AuroraPhase
 from .model import DEFAULT_CYCLE, MAX_BRIGHTNESS, MAX_CYCLE, MIN_CYCLE, Mode, hex_of, hsv, hue_sat_of
 
 W, HEADER_H, CHIPS_H, HINT_H, PICKER_H, BOTTOM_PAD, PAD, RADIUS = 440, 42, 54, 34, 104, 8, 16, 20
@@ -63,8 +64,9 @@ class PanelPainter:
     """Draws the panel for one state; shared by the live OSD and the render-osd preview."""
 
     def __init__(self, mode=Mode.OFF, solid=(0, 0, 0), cycle=DEFAULT_CYCLE, adjusting=False,
-                 brightness=MAX_BRIGHTNESS):
+                 brightness=MAX_BRIGHTNESS, phase=None):
         self.mode, self.solid, self.cycle = mode, solid, cycle
+        self.phase = phase or AuroraPhase()
         self.adjusting, self.brightness = adjusting, brightness
 
     def draw(self, p):
@@ -136,7 +138,7 @@ class PanelPainter:
                     draw_dot(p, center, 10, QColor(*self.solid, 70))
                 draw_dot(p, center, 7, QColor(*self.solid, alpha))
             else:
-                phase = time.monotonic() * 360 / self.cycle % 360
+                phase = self.phase.advance(self.cycle)
                 box = QRectF(center.x() - 7, center.y() - 7, 14, 14)
                 draw_dot(p, center, 7, self._hue_gradient(box, phase, alpha))
             draw_text(p, x + 23, center.y(), name, label, white(255 if selected else 120))
@@ -189,8 +191,9 @@ class Panel(QQuickPaintedItem):
 
 
 class Osd(QObject):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, phase=None):
         super().__init__(parent)
+        self._phase = phase or AuroraPhase()
         qmlRegisterType(Panel, "LegionKbdRgb", 1, 0, "Panel")
         self._engine = QQmlApplicationEngine(self)
         # Not loadData(): it keeps the GIL while the QML thread needs it, and deadlocks.
@@ -206,10 +209,10 @@ class Osd(QObject):
 
     def show_mode(self, s):
         self._hold = AFTER_PICK if self._panel.painter.adjusting else VISIBLE
-        self._show(PanelPainter(s.mode, s.solid, s.cycle, brightness=s.brightness))
+        self._show(PanelPainter(s.mode, s.solid, s.cycle, brightness=s.brightness, phase=self._phase))
 
     def show_adjust(self, s):
-        self._show(PanelPainter(s.mode, s.solid, s.cycle, True, s.brightness))
+        self._show(PanelPainter(s.mode, s.solid, s.cycle, True, s.brightness, self._phase))
 
     def hide(self):
         self._frame.stop()
