@@ -110,6 +110,7 @@ class Controller:
         self.adjusting = False
         self._pressed_at = None
         self._last_step = 0.0
+        self._before_wheel = None
 
     def apply(self, mode=None, show=True):
         if mode is not None:
@@ -139,6 +140,27 @@ class Controller:
     def set_solid(self, rgb):
         self.settings.solid = tuple(rgb)
         self.apply(Mode.SOLID)
+
+    def open_wheel(self):
+        """Remember the current look, preview the solid color and open the color wheel."""
+        s = self.settings
+        self._before_wheel = (s.mode, s.solid, s.brightness)
+        self.preview_solid(s.solid)
+        self.view.open_picker(s)
+
+    def accept_wheel(self, rgb, brightness):
+        self._before_wheel = None
+        self.preview_brightness(brightness)
+        self.set_solid(rgb)
+
+    def cancel_wheel(self):
+        """Put back the mode, color and brightness the wheel was opened with; saves nothing."""
+        if self._before_wheel is None:
+            return
+        s = self.settings
+        s.mode, s.solid, s.brightness = self._before_wheel
+        self._before_wheel = None
+        self.view.render(s)
 
     def next(self):
         self.apply((self.settings.mode + 1) % 3)
@@ -173,7 +195,7 @@ class Controller:
             if self.settings.mode == Mode.SOLID:
                 self._pressed_at = None  # the wheel stays open; the release means nothing
                 self.view.set_ticking(False)
-                self.view.open_picker(self.settings)
+                self.open_wheel()
                 return
             self.adjusting = True
             self._last_step = float("-inf")  # first speed step happens immediately

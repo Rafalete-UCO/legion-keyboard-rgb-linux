@@ -219,12 +219,12 @@ class Wheel(QQuickPaintedItem):
 
 
 class Picker(QObject):
-    """on_pick(rgb) and on_dim(percent) run live; on_close(rgb, percent) once with the final values."""
+    """on_pick(rgb) and on_dim(percent) run live; on_accept(rgb, percent) once on Enter; on_cancel() once on Esc."""
 
-    def __init__(self, on_pick, on_dim, on_close, parent=None):
+    def __init__(self, on_pick, on_dim, on_accept, on_cancel, parent=None):
         super().__init__(parent)
-        self._on_close = on_close
-        self._original = DEFAULT_SOLID, MAX_BRIGHTNESS
+        self._on_accept = on_accept
+        self._on_cancel = on_cancel
         qmlRegisterType(Wheel, "LegionKbdRgb", 1, 0, "Wheel")
         self._engine = QQmlApplicationEngine(self)
         self._engine.load(QUrl.fromLocalFile(str(Path(__file__).with_name("picker.qml"))))
@@ -234,8 +234,8 @@ class Picker(QObject):
         self._wheel = self._window.findChild(Wheel, "wheel")
         self._wheel.picked.connect(on_pick)
         self._wheel.dimmed.connect(on_dim)
-        self._wheel.accepted.connect(lambda: self._finish(self._wheel.rgb, self._wheel.brightness))
-        self._wheel.cancelled.connect(lambda: self._finish(*self._original))
+        self._wheel.accepted.connect(self._accept)
+        self._wheel.cancelled.connect(self._cancel)
 
     def is_open(self):
         return self._window.isVisible()
@@ -246,7 +246,6 @@ class Picker(QObject):
     def open(self, rgb, brightness):
         if self.is_open():
             return
-        self._original = tuple(rgb), brightness
         self._wheel.show_color(rgb)
         self._wheel.show_brightness(brightness)
         self._window.setVisible(True)
@@ -254,6 +253,10 @@ class Picker(QObject):
     def close(self):
         self._window.setVisible(False)
 
-    def _finish(self, rgb, brightness):
+    def _accept(self):
         self.close()
-        self._on_close(rgb, brightness)
+        self._on_accept(self._wheel.rgb, self._wheel.brightness)
+
+    def _cancel(self):
+        self.close()
+        self._on_cancel()

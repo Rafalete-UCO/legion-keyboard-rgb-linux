@@ -57,6 +57,40 @@ class ControllerTest(unittest.TestCase):
         c.set_solid((1, 2, 3))
         self.assertEqual(Settings.load(self.file), self.s)
 
+    def test_cancel_wheel_from_aurora_restores_mode(self):
+        c = self.make(Mode.AURORA, solid=(9, 9, 9), cycle=20, brightness=40)
+        c.open_wheel()
+        self.assertEqual(self.view.opened, 1)
+        c.preview_solid((1, 2, 3)); c.preview_brightness(80)
+        c.cancel_wheel()
+        self.assertEqual((self.s.mode, self.s.solid, self.s.cycle, self.s.brightness),
+                         (Mode.AURORA, (9, 9, 9), 20, 40))
+        self.assertFalse(self.file.exists())
+
+    def test_cancel_wheel_from_off_restores_off(self):
+        c = self.make(Mode.OFF, brightness=70)
+        c.open_wheel()
+        c.preview_brightness(10)
+        c.cancel_wheel()
+        self.assertEqual((self.s.mode, self.s.brightness), (Mode.OFF, 70))
+        self.assertFalse(self.file.exists())
+
+    def test_cancel_wheel_from_held_solid_restores_color_and_brightness(self):
+        c = self.make(Mode.SOLID, solid=(255, 0, 0), brightness=50)
+        c.press(); self.hold(c, 0.5)
+        self.assertEqual(self.view.opened, 1)
+        c.preview_solid((1, 2, 3)); c.preview_brightness(90)
+        c.cancel_wheel()
+        self.assertEqual((self.s.mode, self.s.solid, self.s.brightness), (Mode.SOLID, (255, 0, 0), 50))
+        self.assertFalse(self.file.exists())
+
+    def test_accept_wheel_sets_color_brightness_solid_and_saves(self):
+        c = self.make(Mode.AURORA, brightness=40)
+        c.open_wheel()
+        c.accept_wheel((1, 2, 3), 80)
+        self.assertEqual((self.s.mode, self.s.solid, self.s.brightness), (Mode.SOLID, (1, 2, 3), 80))
+        self.assertEqual(Settings.load(self.file), self.s)
+
     def test_hold_steps_speed_and_wraps(self):
         c = self.make(Mode.AURORA, cycle=3)
         c.press(); self.hold(c, 0.4 + 0.5); c.release()
