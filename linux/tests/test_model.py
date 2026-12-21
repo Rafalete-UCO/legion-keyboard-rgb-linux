@@ -5,6 +5,7 @@ from unittest import mock
 
 from legion_kbd_rgb import firmware_mode, lamp
 from legion_kbd_rgb.model import Controller, Mode, Settings, dim, hsv
+from legion_kbd_rgb.store import MemorySettingsStore
 
 
 class View:
@@ -22,15 +23,16 @@ class View:
 
 class ControllerTest(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.file = Path(tmp.name) / "sub/state.json"
+        self.store = MemorySettingsStore()
         self.now = 100.0
         self.view = View()
 
     def make(self, mode, **kw):
-        self.s = Settings(mode, **kw)
-        return Controller(self.s, self.view, self.file, lambda: self.now)
+        self.store.saved = Settings(mode, **kw)
+        self.store.saves = 0
+        c = Controller(self.store, self.view, lambda: self.now)
+        self.s = c.settings
+        return c
 
     def hold(self, c, seconds):
         for _ in range(round(seconds / 0.03)):
@@ -53,9 +55,9 @@ class ControllerTest(unittest.TestCase):
         self.assertEqual((self.view.opened, self.view.ticking), (1, False))
         self.assertEqual((self.s.mode, self.s.solid), (Mode.SOLID, (255, 0, 0)))
         c.preview_solid((1, 2, 3))
-        self.assertFalse(self.file.exists())
+        self.assertEqual(self.store.saves, 0)
         c.set_solid((1, 2, 3))
-        self.assertEqual(Settings.load(self.file), self.s)
+        self.assertEqual(self.store.saved, self.s)
 
     def test_hold_steps_speed_and_wraps(self):
         c = self.make(Mode.AURORA, cycle=3)
@@ -73,21 +75,20 @@ class ControllerTest(unittest.TestCase):
             c.step_brightness(1)
         self.assertEqual(self.s.brightness, 100)
         c.set_brightness(3)
-        self.assertEqual(Settings.load(self.file), self.s)
+        self.assertEqual(self.store.saved, self.s)
         self.assertEqual(self.s.brightness, 10)
         self.assertEqual(dim((255, 4, 0), 10), (26, 1, 0))
         self.assertEqual(dim((1, 2, 255), 100), (1, 2, 255))
 
-    def test_state_from_older_version(self):
-        self.file.parent.mkdir()
-        self.file.write_text('{"mode": 1, "solid": "#010203", "cycle": 3}')
-        self.assertEqual(Settings.load(self.file), Settings(Mode.SOLID, (1, 2, 3), 3, 100))
+    def test_loads_what_the_store_holds(self):
+        self.store.saved = Settings(Mode.SOLID, (1, 2, 3), 3, 50)
+        c = Controller(self.store, self.view)
+        self.assertEqual(c.settings, Settings(Mode.SOLID, (1, 2, 3), 3, 50))
 
-    def test_bad_state_falls_back(self):
-        self.file.parent.mkdir()
-        for text in ("", "[]", '{"mode": 9, "solid": "#000000", "cycle": 3}', '{"mode":1,"solid":5,"cycle":3}'):
-            self.file.write_text(text)
-            self.assertEqual(Settings.load(self.file), Settings())
+    def test_changes_are_saved_in_the_store(self):
+        c = self.make(Mode.OFF)
+        c.next()
+        self.assertEqual((self.store.saved.mode, self.store.saves), (Mode.SOLID, 1))
 
 
 class LampTest(unittest.TestCase):
