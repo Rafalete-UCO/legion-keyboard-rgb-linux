@@ -1,7 +1,7 @@
 """The one table of commands, shared by the CLI and the daemon's socket. Pure: no Qt."""
 from dataclasses import dataclass
 
-from .model import Mode, clamp_brightness, clamp_cycle, hex_of, parse_hex
+from .model import Mode, clamp_cycle, hex_of, parse_hex
 
 
 class CommandError(ValueError):
@@ -47,15 +47,6 @@ def names():
     return list(_ARGUMENTS)
 
 
-def is_valid(words):
-    """True if these words (as typed after the program name) form a command."""
-    try:
-        parse(" ".join(words))
-    except CommandError:
-        return False
-    return True
-
-
 def parse(line):
     words = line.split()
     if not words:
@@ -69,7 +60,7 @@ def parse(line):
     return Action(name, convert(args[0]) if args else None)
 
 
-def apply(action, controller, quit=lambda: None):
+def run(action, controller, quit=lambda: None):
     """Run an action on the controller. Returns a reply to print, or None."""
     c, s, arg = controller, controller.settings, action.arg
     match action.name:
@@ -82,9 +73,10 @@ def apply(action, controller, quit=lambda: None):
         case "pick":
             c.open_wheel()
         case "aurora":
-            if arg is not None:
-                s.cycle = arg
-            c.apply(Mode.AURORA)
+            if arg is None:
+                c.apply(Mode.AURORA)
+            else:
+                c.set_cycle(arg)
         case "brightness":
             if arg is None:
                 return f"{s.brightness}%"
@@ -97,4 +89,4 @@ def apply(action, controller, quit=lambda: None):
 
 
 def execute(line, controller, quit=lambda: None):
-    return apply(parse(line), controller, quit)
+    return run(parse(line), controller, quit)

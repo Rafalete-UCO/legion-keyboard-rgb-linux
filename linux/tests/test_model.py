@@ -86,6 +86,30 @@ class ControllerTest(unittest.TestCase):
         self.assertEqual((self.s.mode, self.s.solid, self.s.brightness), (Mode.SOLID, (255, 0, 0), 50))
         self.assertEqual(self.store.saves, 0)
 
+    def test_reopening_the_wheel_keeps_the_original_look(self):
+        c = self.make(Mode.AURORA, solid=(9, 9, 9), brightness=40)
+        c.open_wheel()
+        c.preview_solid((1, 2, 3))
+        c.open_wheel()  # second pick / tray "Choose color..." while open
+        c.cancel_wheel()
+        self.assertEqual((self.s.mode, self.s.solid, self.s.brightness), (Mode.AURORA, (9, 9, 9), 40))
+
+    def test_changing_mode_while_the_wheel_is_open_drops_the_snapshot(self):
+        c = self.make(Mode.AURORA, solid=(9, 9, 9))
+        c.open_wheel()
+        c.next()
+        self.assertEqual(self.s.mode, Mode.AURORA)  # SOLID -> AURORA
+        c.apply(Mode.OFF)
+        c.cancel_wheel()  # a stale cancel must not bring the old look back
+        self.assertEqual(self.s.mode, Mode.OFF)
+
+    def test_set_cycle_clamps_saves_and_renders(self):
+        c = self.make(Mode.SOLID)
+        c.set_cycle(99)
+        self.assertEqual((self.s.mode, self.s.cycle, self.store.saved.cycle), (Mode.AURORA, 20, 20))
+        c.set_cycle(1)
+        self.assertEqual(self.s.cycle, 2)
+
     def test_accept_wheel_sets_color_brightness_solid_and_saves(self):
         c = self.make(Mode.AURORA, brightness=40)
         c.open_wheel()
