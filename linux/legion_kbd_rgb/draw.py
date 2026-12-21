@@ -77,20 +77,23 @@ def draw_marker(p, center, radius, brush, ring, shadow_radius=None):
     draw_dot(p, center, radius, brush, ring)
 
 
-def draw_brightness_slider(p, bar, length, percent, *, sun_gap, right, text, radius, track, border, fill=None,
-                           knob=False):
-    """Sun, track, level and "NN%" for the brightness.
-
-    `length` is how many pixels of the track the level covers. Without `knob` the level is a filled bar (`fill`);
-    with it, a handle sits at that point of the track. The percent text ends at x=`right`.
-    """
+def _draw_brightness_frame(p, bar, percent, sun_gap, right, text_font, text_color, radius, track, border):
+    """The parts both brightness controls share: sun, track and the "NN%" ending at x=`right`."""
     mid = bar.center().y()
     draw_sun(p, QPointF(bar.x() - sun_gap, mid), white(150))
     draw_box(p, bar, radius, track, border)
-    if knob:
-        draw_marker(p, QPointF(bar.x() + length, mid), 9, QColor(236, 238, 242),
-                    QPen(QColor(150, 154, 164), 1.5))
-    else:
-        draw_box(p, QRectF(bar.x(), bar.y(), length, bar.height()), radius, fill, None)
     value = f"{percent}%"
-    draw_text(p, right - text_width(text["font"], value), mid, value, text["font"], text["color"])
+    draw_text(p, right - text_width(text_font, value), mid, value, text_font, text_color)
+
+
+def draw_brightness_meter(p, bar, length, percent, *, sun_gap, right, text_font, text_color, radius, track, fill):
+    """Read-only brightness: the level is a filled bar `length` pixels long."""
+    _draw_brightness_frame(p, bar, percent, sun_gap, right, text_font, text_color, radius, track, None)
+    draw_box(p, QRectF(bar.x(), bar.y(), length, bar.height()), radius, fill, None)
+
+
+def draw_brightness_slider(p, bar, length, percent, *, sun_gap, right, text_font, text_color, radius, track, border):
+    """Draggable brightness: a handle sits `length` pixels along the track."""
+    _draw_brightness_frame(p, bar, percent, sun_gap, right, text_font, text_color, radius, track, border)
+    draw_marker(p, QPointF(bar.x() + length, bar.center().y()), 9, QColor(236, 238, 242),
+                QPen(QColor(150, 154, 164), 1.5))

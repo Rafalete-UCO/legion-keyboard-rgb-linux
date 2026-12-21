@@ -7,7 +7,7 @@ from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtQml import QQmlApplicationEngine, qmlRegisterType
 from PySide6.QtQuick import QQuickPaintedItem
 
-from .draw import (draw_box, draw_dot, draw_marker, draw_panel_background, draw_text, draw_brightness_slider, font,
+from .draw import (draw_box, draw_dot, draw_marker, draw_panel_background, draw_text, draw_brightness_meter, font,
                    hue_gradient, text_width, white)
 from .phase import AuroraPhase
 from .model import DEFAULT_CYCLE, MAX_BRIGHTNESS, MODE_LABELS, MAX_CYCLE, MIN_CYCLE, Mode, hex_of, hue_sat_of
@@ -57,9 +57,8 @@ class PanelPainter:
     def _brightness(self, p):
         """Small meter at the right of the header."""
         bar = QRectF(W - PAD - 2 - 34 - 8 - 70, 20, 70, 4)
-        draw_brightness_slider(p, bar, bar.width() * self.brightness / 100, self.brightness, sun_gap=14, right=W - PAD - 2,
-                               text={"font": font(12), "color": white(150)}, radius=2, track=white(40), border=None,
-                               fill=white(190))
+        draw_brightness_meter(p, bar, bar.width() * self.brightness / 100, self.brightness, sun_gap=14, right=W - PAD - 2,
+                              text_font=font(12), text_color=white(150), radius=2, track=white(40), fill=white(190))
 
     def _chips(self, p):
         gap, h = 8, CHIPS_H - 8
