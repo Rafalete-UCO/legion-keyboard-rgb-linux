@@ -12,10 +12,9 @@ from PySide6.QtGui import QAction, QIcon
 from PySide6.QtNetwork import QLocalServer
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from . import __version__
+from . import __version__, commands
 from .hyprland import GlobalShortcut
-from .model import (DEFAULT_SOLID, Controller, Mode, Settings, clamp_cycle,
-                    hex_of, parse_hex)
+from .model import DEFAULT_SOLID, Controller, Mode, Settings
 from .osd import Osd
 from .picker import Picker
 from .store import FileSettingsStore, default_state_file
@@ -159,43 +158,16 @@ class Daemon(QObject):
     def _on_ready(self, conn):
         if not conn.canReadLine():
             return
-        words = bytes(conn.readLine().data()).decode(errors="replace").split()
+        line = bytes(conn.readLine().data()).decode(errors="replace")
         try:
-            reply = self._command(*words) or "ok"
-        except (ValueError, TypeError) as e:
+            reply = commands.execute(line, self.controller, quit=lambda: QTimer.singleShot(0, QApplication.quit)) or "ok"
+        except commands.CommandError as e:
             reply = f"error: {e}"
         conn.write(reply.encode() + b"\n")
         conn.disconnectFromServer()
 
     def _pick(self):
         self.controller.open_wheel()
-
-    def _command(self, name, arg=None):
-        c = self.controller
-        if name == "next":
-            c.next()
-        elif name == "off":
-            c.apply(Mode.OFF)
-        elif name == "solid":
-            c.set_solid(parse_hex(arg) if arg else c.settings.solid)
-        elif name == "pick":
-            self._pick()
-        elif name == "aurora":
-            if arg:
-                c.settings.cycle = clamp_cycle(arg)
-            c.apply(Mode.AURORA)
-        elif name == "brightness":
-            if arg is None:
-                return f"{c.settings.brightness}%"
-            relative = c.settings.brightness if arg[0] in "+-" else 0
-            c.set_brightness(relative + int(arg.removesuffix("%")))
-        elif name == "status":
-            s = c.settings
-            return f"{s.mode.name.lower()} color={hex_of(s.solid)} cycle={s.cycle}s brightness={s.brightness}%"
-        elif name == "quit":
-            QTimer.singleShot(0, QApplication.quit)
-        else:
-            raise ValueError(f"unknown command {name}")
 
     @Slot(bool)
     def on_prepare_for_sleep(self, sleeping):
