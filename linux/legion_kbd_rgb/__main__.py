@@ -54,10 +54,18 @@ def main():
         from .app import run
         return run(socket_path())
     if len(args) == 2 and args[0] == "render-osd":
-        from dev.render_previews import render_previews
+        try:
+            from dev.render_previews import render_previews
+        except ImportError:
+            print("legion-kbd-rgb: render-osd only works from a source checkout (run ./legion-kbd-rgb from linux/)",
+                  file=sys.stderr)
+            return 1
         render_previews(args[1])
         return 0
-    if not commands.is_valid(args):
+    try:
+        commands.parse(" ".join(args))
+    except commands.CommandError as e:
+        print(f"legion-kbd-rgb: error: {e}\n", file=sys.stderr)
         print(USAGE, end="", file=sys.stderr)
         return 2
     try:
