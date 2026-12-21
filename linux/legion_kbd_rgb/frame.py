@@ -1,7 +1,4 @@
 """One lighting frame, as pure functions: what color to send and how long to wait. No threads, no I/O."""
-import threading
-import time
-
 from .model import Mode, dim, hsv
 
 FRAME = 1 / 30
@@ -30,21 +27,3 @@ def wait_after(mode, failures):
     if failures:
         return min(RETRY_MAX, RETRY_FIRST * 2 ** min(failures, 5))
     return FRAME if mode == Mode.AURORA else REFRESH
-
-
-class AuroraPhase:
-    """The Aurora hue, shared by the keyboard and the OSD so both show the same color."""
-
-    def __init__(self, clock=time.monotonic):
-        self._clock = clock
-        self._lock = threading.Lock()
-        self._hue = 0.0
-        self._last = clock()
-
-    def advance(self, cycle):
-        """Move to now at the given speed and return the hue (degrees)."""
-        with self._lock:
-            now = self._clock()
-            self._hue = advance_hue(self._hue, now - self._last, cycle)
-            self._last = now
-            return self._hue

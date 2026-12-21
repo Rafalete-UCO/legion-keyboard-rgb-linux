@@ -9,7 +9,7 @@ from PySide6.QtQuick import QQuickPaintedItem
 
 from .draw import (draw_box, draw_dot, draw_marker, draw_panel_background, draw_text, draw_brightness_slider, font,
                    hue_gradient, text_width, white)
-from .frame import AuroraPhase
+from .phase import AuroraPhase
 from .model import DEFAULT_CYCLE, MAX_BRIGHTNESS, MODE_LABELS, MAX_CYCLE, MIN_CYCLE, Mode, hex_of, hue_sat_of
 
 W, HEADER_H, CHIPS_H, HINT_H, PICKER_H, BOTTOM_PAD, PAD, RADIUS = 440, 42, 54, 34, 104, 8, 16, 20

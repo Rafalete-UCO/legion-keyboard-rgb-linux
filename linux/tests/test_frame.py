@@ -1,15 +1,7 @@
 import unittest
 
-from legion_kbd_rgb.frame import AuroraPhase, advance_hue, color_for, wait_after
+from legion_kbd_rgb.frame import advance_hue, color_for, wait_after
 from legion_kbd_rgb.model import Mode, Settings, hsv
-
-
-class FakeClock:
-    def __init__(self):
-        self.now = 100.0
-
-    def __call__(self):
-        return self.now
 
 
 class ColorTests(unittest.TestCase):
@@ -49,23 +41,6 @@ class WaitTests(unittest.TestCase):
     def test_failures_back_off_up_to_cap(self):
         waits = [wait_after(Mode.AURORA, n) for n in range(1, 9)]
         self.assertEqual(waits, [1.0, 2.0, 4.0, 8.0, 10.0, 10.0, 10.0, 10.0])
-
-
-class AuroraPhaseTests(unittest.TestCase):
-    def test_follows_clock_and_is_shared(self):
-        clock = FakeClock()
-        phase = AuroraPhase(clock)
-        clock.now += 2
-        self.assertEqual(phase.advance(8), 90.0)
-        clock.now += 2
-        self.assertEqual(phase.advance(8), 180.0)  # a second reader sees the same phase
-
-    def test_speed_change_does_not_jump(self):
-        clock = FakeClock()
-        phase = AuroraPhase(clock)
-        clock.now += 2
-        before = phase.advance(8)
-        self.assertEqual(phase.advance(2), before)
 
 
 if __name__ == "__main__":
