@@ -1,9 +1,8 @@
-import tempfile
 import unittest
-from pathlib import Path
 
 from legion_kbd_rgb import commands
 from legion_kbd_rgb.model import Controller, Mode, Settings
+from legion_kbd_rgb.store import MemorySettingsStore
 
 
 class View:
@@ -20,12 +19,10 @@ class View:
 
 class CommandsTest(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
         self.view = View()
         self.quit = 0
-        self.s = Settings(Mode.SOLID, solid=(1, 2, 3), cycle=8, brightness=50)
-        self.c = Controller(self.s, self.view, Path(tmp.name) / "state.json")
+        self.c = Controller(MemorySettingsStore(Settings(Mode.SOLID, solid=(1, 2, 3), cycle=8, brightness=50)), self.view)
+        self.s = self.c.settings
 
     def run_line(self, line):
         return commands.execute(line, self.c, quit=lambda: setattr(self, "quit", self.quit + 1))

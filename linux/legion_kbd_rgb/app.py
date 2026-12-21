@@ -14,9 +14,10 @@ from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from . import __version__, commands
 from .hyprland import GlobalShortcut
-from .model import DEFAULT_SOLID, Controller, Mode, Settings, default_state_file
+from .model import DEFAULT_SOLID, Controller, Mode, Settings
 from .osd import Osd
 from .picker import Picker
+from .store import FileSettingsStore, default_state_file
 from .worker import LightingWorker
 
 log = logging.getLogger(__name__)
@@ -32,10 +33,9 @@ class Daemon(QObject):
         self.osd = Osd(self)
         self.tray = None
         self._ticker = QTimer(self, interval=30)
-        state_file = default_state_file()
-        self.controller = Controller(Settings.load(state_file), self, state_file)
+        self.controller = Controller(FileSettingsStore(default_state_file()), self)
         self.picker = Picker(self.controller.preview_solid, self.controller.preview_brightness,
-                             self._on_picked, self)
+                             self.controller.accept_wheel, self.controller.cancel_wheel, self)
         self._ticker.timeout.connect(self.controller.tick)
 
         self.server = QLocalServer(self)
@@ -80,10 +80,6 @@ class Daemon(QObject):
     def open_picker(self, s):
         self.osd.hide()
         self.picker.open(s.solid, s.brightness)
-
-    def _on_picked(self, rgb, brightness):
-        self.controller.preview_brightness(brightness)
-        self.controller.set_solid(rgb)
 
     def set_ticking(self, on):
         self._ticker.start() if on else self._ticker.stop()
@@ -171,8 +167,7 @@ class Daemon(QObject):
         conn.disconnectFromServer()
 
     def _pick(self):
-        self.controller.preview_solid(self.controller.settings.solid)
-        self.open_picker(self.controller.settings)
+        self.controller.open_wheel()
 
     @Slot(bool)
     def on_prepare_for_sleep(self, sleeping):
