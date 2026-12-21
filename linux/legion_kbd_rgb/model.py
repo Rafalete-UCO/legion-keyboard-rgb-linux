@@ -1,12 +1,9 @@
-"""Modes, persisted settings and the tap/hold logic. No Qt, no I/O on the device."""
+"""Modes, settings and the tap/hold logic. No Qt, no I/O: settings persist through a store."""
 import colorsys
 import enum
-import json
 import logging
-import os
 import time
 from dataclasses import dataclass
-from pathlib import Path
 
 log = logging.getLogger(__name__)
 
@@ -58,40 +55,12 @@ def clamp_cycle(seconds):
     return max(MIN_CYCLE, min(MAX_CYCLE, int(seconds)))
 
 
-def default_state_file():
-    base = os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state"
-    return Path(base) / "legion-kbd-rgb/state.json"
-
-
 @dataclass
 class Settings:
     mode: Mode = Mode.AURORA
     solid: tuple = DEFAULT_SOLID
     cycle: int = DEFAULT_CYCLE
     brightness: int = MAX_BRIGHTNESS
-
-    @classmethod
-    def load(cls, path):
-        try:
-            data = json.loads(path.read_text())
-            return cls(Mode(data["mode"]), parse_hex(data["solid"]), clamp_cycle(data["cycle"]),
-                       clamp_brightness(data.get("brightness", MAX_BRIGHTNESS)))
-        except FileNotFoundError:
-            return cls()
-        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
-            log.warning("Ignoring unreadable state %s: %s", path, e)
-            return cls()
-
-    def save(self, path):
-        data = {"mode": int(self.mode), "solid": hex_of(self.solid), "cycle": self.cycle,
-                "brightness": self.brightness}
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(data) + "\n")
-            tmp.replace(path)
-        except OSError as e:
-            log.warning("Could not save state: %s", e)
 
 
 class Controller:
@@ -102,14 +71,15 @@ class Controller:
     show_brightness(settings), open_picker(settings) and set_ticking(bool); while ticking, tick() must be called about every 30 ms.
     """
 
-    def __init__(self, settings, view, state_file, clock=time.monotonic):
-        self.settings = settings
+    def __init__(self, store, view, clock=time.monotonic):
+        self.store = store
+        self.settings = store.load()
         self.view = view
-        self.state_file = state_file
         self.clock = clock
         self.adjusting = False
         self._pressed_at = None
         self._last_step = 0.0
+        self._before_wheel = None
 
     def apply(self, mode=None, show=True):
         if mode is not None:
@@ -117,7 +87,7 @@ class Controller:
         self.view.render(self.settings)
         if show:
             self.view.show_mode(self.settings)
-        self.settings.save(self.state_file)
+        self.store.save(self.settings)
 
     def preview_solid(self, rgb):
         """Show a color on the keyboard without saving it yet."""
@@ -131,7 +101,7 @@ class Controller:
     def set_brightness(self, percent):
         self.preview_brightness(percent)
         self.view.show_brightness(self.settings)
-        self.settings.save(self.state_file)
+        self.store.save(self.settings)
 
     def step_brightness(self, direction):
         self.set_brightness(self.settings.brightness + direction * BRIGHTNESS_STEP)
@@ -139,6 +109,27 @@ class Controller:
     def set_solid(self, rgb):
         self.settings.solid = tuple(rgb)
         self.apply(Mode.SOLID)
+
+    def open_wheel(self):
+        """Remember the current look, preview the solid color and open the color wheel."""
+        s = self.settings
+        self._before_wheel = (s.mode, s.solid, s.brightness)
+        self.preview_solid(s.solid)
+        self.view.open_picker(s)
+
+    def accept_wheel(self, rgb, brightness):
+        self._before_wheel = None
+        self.preview_brightness(brightness)
+        self.set_solid(rgb)
+
+    def cancel_wheel(self):
+        """Put back the mode, color and brightness the wheel was opened with; saves nothing."""
+        if self._before_wheel is None:
+            return
+        s = self.settings
+        s.mode, s.solid, s.brightness = self._before_wheel
+        self._before_wheel = None
+        self.view.render(s)
 
     def next(self):
         self.apply((self.settings.mode + 1) % 3)
@@ -173,7 +164,7 @@ class Controller:
             if self.settings.mode == Mode.SOLID:
                 self._pressed_at = None  # the wheel stays open; the release means nothing
                 self.view.set_ticking(False)
-                self.view.open_picker(self.settings)
+                self.open_wheel()
                 return
             self.adjusting = True
             self._last_step = float("-inf")  # first speed step happens immediately
