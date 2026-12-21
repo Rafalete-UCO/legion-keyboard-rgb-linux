@@ -43,6 +43,11 @@ class CommandsTest(unittest.TestCase):
         self.run_line("aurora"); self.run_line("pick")
         self.assertEqual((self.view.opened, self.s.mode), (1, Mode.SOLID))
 
+    def test_cancelling_a_picked_wheel_restores_the_mode(self):
+        self.run_line("aurora"); self.run_line("pick")
+        self.c.cancel_wheel()
+        self.assertEqual(self.s.mode, Mode.AURORA)
+
     def test_quit_calls_hook(self):
         self.run_line("quit")
         self.assertEqual(self.quit, 1)

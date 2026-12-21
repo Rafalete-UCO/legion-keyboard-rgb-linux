@@ -80,8 +80,7 @@ def apply(action, controller, quit=lambda: None):
         case "solid":
             c.set_solid(arg or s.solid)
         case "pick":
-            c.preview_solid(s.solid)
-            c.view.open_picker(s)
+            c.open_wheel()
         case "aurora":
             if arg is not None:
                 s.cycle = arg
