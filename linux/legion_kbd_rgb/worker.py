@@ -3,11 +3,13 @@ import logging
 import threading
 from dataclasses import replace
 
-from .frame import AuroraPhase, color_for, wait_after
+from .frame import color_for, wait_after
+from .phase import AuroraPhase
 from .lamp import Lamp
 from .model import Mode, Settings
 
 log = logging.getLogger(__name__)
+
 
 class LightingWorker:
     def __init__(self, lamp=None, phase=None):

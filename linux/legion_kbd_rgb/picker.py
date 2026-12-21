@@ -87,8 +87,8 @@ def draw_wheel_panel(p, rgb, digits=None, brightness=MAX_BRIGHTNESS):
     track.setColorAt(1, color)
     draw_brightness_slider(p, SLIDER,
                            (brightness - MIN_BRIGHTNESS) / (MAX_BRIGHTNESS - MIN_BRIGHTNESS) * SLIDER.width(), brightness,
-                           sun_gap=22, right=282, text={"font": font(13), "color": white(200)}, radius=5,
-                           track=track, border=white(60), knob=True)
+                           sun_gap=22, right=282, text_font=font(13), text_color=white(200), radius=5,
+                           track=track, border=white(60))
 
     typing = digits is not None
     mono = font(14, mono=True)

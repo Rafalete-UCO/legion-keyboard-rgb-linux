@@ -88,6 +88,7 @@ class Controller:
     def apply(self, mode=None, show=True):
         if mode is not None:
             self.settings.mode = Mode(mode)
+            self._before_wheel = None  # the mode changed some other way: nothing to cancel back to
         self.view.render(self.settings)
         if show:
             self.view.show_mode(self.settings)
@@ -110,6 +111,11 @@ class Controller:
     def step_brightness(self, direction):
         self.set_brightness(self.settings.brightness + direction * BRIGHTNESS_STEP)
 
+    def set_cycle(self, seconds):
+        """Set the Aurora speed and switch to Aurora."""
+        self.settings.cycle = clamp_cycle(seconds)
+        self.apply(Mode.AURORA)
+
     def set_solid(self, rgb):
         self.settings.solid = tuple(rgb)
         self.apply(Mode.SOLID)
@@ -117,7 +123,8 @@ class Controller:
     def open_wheel(self):
         """Remember the current look, preview the solid color and open the color wheel."""
         s = self.settings
-        self._before_wheel = (s.mode, s.solid, s.brightness)
+        if self._before_wheel is None:  # already open: keep the look from before the first open
+            self._before_wheel = (s.mode, s.solid, s.brightness)
         self.preview_solid(s.solid)
         self.view.open_picker(s)
 

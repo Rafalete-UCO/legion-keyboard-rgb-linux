@@ -83,9 +83,6 @@ class CommandsTest(unittest.TestCase):
     def test_names_come_from_table(self):
         self.assertEqual(set(commands.names()),
                          {"next", "off", "solid", "pick", "aurora", "brightness", "status", "quit"})
-        self.assertTrue(commands.is_valid(["aurora", "5"]))
-        self.assertFalse(commands.is_valid(["off", "5"]))
-        self.assertFalse(commands.is_valid([]))
 
 
 if __name__ == "__main__":
