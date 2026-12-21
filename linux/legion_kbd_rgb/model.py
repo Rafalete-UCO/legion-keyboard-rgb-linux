@@ -23,7 +23,7 @@ class Mode(enum.IntEnum):
 
 
 # The one name of each mode, read by the tray, its tooltip and the OSD.
-MODE_LABELS = {Mode.OFF: "Off", Mode.SOLID: "Solid color", Mode.AURORA: "Aurora"}
+MODE_LABELS = {Mode.OFF: "Off", Mode.SOLID: "Solid", Mode.AURORA: "Aurora"}
 
 
 def hsv(hue, sat=1.0):

@@ -148,7 +148,7 @@ class ControllerTest(unittest.TestCase):
 class ModeLabelTests(unittest.TestCase):
     def test_every_mode_has_one_label(self):
         from legion_kbd_rgb.model import MODE_LABELS, Mode
-        self.assertEqual(MODE_LABELS, {Mode.OFF: "Off", Mode.SOLID: "Solid color", Mode.AURORA: "Aurora"})
+        self.assertEqual(MODE_LABELS, {Mode.OFF: "Off", Mode.SOLID: "Solid", Mode.AURORA: "Aurora"})
 
 
 if __name__ == "__main__":
