@@ -3,6 +3,8 @@ import os
 import socket
 import sys
 
+from . import commands
+
 USAGE = """\
 usage: legion-kbd-rgb COMMAND
 
@@ -16,7 +18,6 @@ usage: legion-kbd-rgb COMMAND
   status            print the current mode
   quit              stop the daemon
 """
-COMMANDS = {"next": 0, "off": 0, "solid": 1, "pick": 0, "aurora": 1, "brightness": 1, "status": 0, "quit": 0}
 
 
 def socket_path():
@@ -56,7 +57,7 @@ def main():
         from .app import render_previews
         render_previews(args[1])
         return 0
-    if not args or args[0] not in COMMANDS or len(args) - 1 > COMMANDS[args[0]]:
+    if not commands.is_valid(args):
         print(USAGE, end="", file=sys.stderr)
         return 2
     try:
