@@ -14,10 +14,11 @@ from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from . import __version__
 from .hyprland import GlobalShortcut
-from .model import (DEFAULT_SOLID, Controller, Mode, Settings, clamp_cycle, default_state_file,
+from .model import (DEFAULT_SOLID, Controller, Mode, Settings, clamp_cycle,
                     hex_of, parse_hex)
 from .osd import Osd
 from .picker import Picker
+from .store import FileSettingsStore, default_state_file
 from .worker import LightingWorker
 
 log = logging.getLogger(__name__)
@@ -33,8 +34,7 @@ class Daemon(QObject):
         self.osd = Osd(self)
         self.tray = None
         self._ticker = QTimer(self, interval=30)
-        state_file = default_state_file()
-        self.controller = Controller(Settings.load(state_file), self, state_file)
+        self.controller = Controller(FileSettingsStore(default_state_file()), self)
         self.picker = Picker(self.controller.preview_solid, self.controller.preview_brightness,
                              self.controller.accept_wheel, self.controller.cancel_wheel, self)
         self._ticker.timeout.connect(self.controller.tick)

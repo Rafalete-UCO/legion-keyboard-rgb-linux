@@ -1,12 +1,9 @@
-"""Modes, persisted settings and the tap/hold logic. No Qt, no I/O on the device."""
+"""Modes, settings and the tap/hold logic. No Qt, no I/O: settings persist through a store."""
 import colorsys
 import enum
-import json
 import logging
-import os
 import time
 from dataclasses import dataclass
-from pathlib import Path
 
 log = logging.getLogger(__name__)
 
@@ -58,40 +55,12 @@ def clamp_cycle(seconds):
     return max(MIN_CYCLE, min(MAX_CYCLE, int(seconds)))
 
 
-def default_state_file():
-    base = os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state"
-    return Path(base) / "legion-kbd-rgb/state.json"
-
-
 @dataclass
 class Settings:
     mode: Mode = Mode.AURORA
     solid: tuple = DEFAULT_SOLID
     cycle: int = DEFAULT_CYCLE
     brightness: int = MAX_BRIGHTNESS
-
-    @classmethod
-    def load(cls, path):
-        try:
-            data = json.loads(path.read_text())
-            return cls(Mode(data["mode"]), parse_hex(data["solid"]), clamp_cycle(data["cycle"]),
-                       clamp_brightness(data.get("brightness", MAX_BRIGHTNESS)))
-        except FileNotFoundError:
-            return cls()
-        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
-            log.warning("Ignoring unreadable state %s: %s", path, e)
-            return cls()
-
-    def save(self, path):
-        data = {"mode": int(self.mode), "solid": hex_of(self.solid), "cycle": self.cycle,
-                "brightness": self.brightness}
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(data) + "\n")
-            tmp.replace(path)
-        except OSError as e:
-            log.warning("Could not save state: %s", e)
 
 
 class Controller:
@@ -102,10 +71,10 @@ class Controller:
     show_brightness(settings), open_picker(settings) and set_ticking(bool); while ticking, tick() must be called about every 30 ms.
     """
 
-    def __init__(self, settings, view, state_file, clock=time.monotonic):
-        self.settings = settings
+    def __init__(self, store, view, clock=time.monotonic):
+        self.store = store
+        self.settings = store.load()
         self.view = view
-        self.state_file = state_file
         self.clock = clock
         self.adjusting = False
         self._pressed_at = None
@@ -118,7 +87,7 @@ class Controller:
         self.view.render(self.settings)
         if show:
             self.view.show_mode(self.settings)
-        self.settings.save(self.state_file)
+        self.store.save(self.settings)
 
     def preview_solid(self, rgb):
         """Show a color on the keyboard without saving it yet."""
@@ -132,7 +101,7 @@ class Controller:
     def set_brightness(self, percent):
         self.preview_brightness(percent)
         self.view.show_brightness(self.settings)
-        self.settings.save(self.state_file)
+        self.store.save(self.settings)
 
     def step_brightness(self, direction):
         self.set_brightness(self.settings.brightness + direction * BRIGHTNESS_STEP)
