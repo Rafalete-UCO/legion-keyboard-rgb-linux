@@ -221,7 +221,7 @@ python -m unittest discover -s tests -t .     # tests, no hardware needed
 | `osd.py`, `osd.qml` | On-screen panel |
 | `picker.py`, `picker.qml` | Color wheel and code entry |
 | `draw.py` | Drawing helpers shared by the panel and the wheel |
-| `display.py` | Which monitor the panel appears on |
+| `display.py` | The Controller's view: delegates to the panel, wheel, tray and keyboard |
 | `tray.py` | Tray icon and menu |
 | `suspend.py` | Re-applies the colors after resume |
 | `hyprland.py` | Global shortcuts client |
