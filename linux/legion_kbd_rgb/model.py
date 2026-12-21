@@ -22,6 +22,10 @@ class Mode(enum.IntEnum):
     AURORA = 2
 
 
+# The one name of each mode, read by the tray, its tooltip and the OSD.
+MODE_LABELS = {Mode.OFF: "Off", Mode.SOLID: "Solid color", Mode.AURORA: "Aurora"}
+
+
 def hsv(hue, sat=1.0):
     return tuple(int(c * 255) for c in colorsys.hsv_to_rgb(hue % 360 / 360, sat, 1))
 

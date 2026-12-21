@@ -222,3 +222,9 @@ class FirmwareModeTest(unittest.TestCase):
                 (d / "uevent").write_text(f"HID_ID=0003:0000048D:0000{product}\n")
                 (d / "report_descriptor").write_bytes(desc)
             self.assertEqual(firmware_mode.find_device(Path(tmp)), "/dev/hidraw2")
+
+
+class ModeLabelTests(unittest.TestCase):
+    def test_every_mode_has_one_label(self):
+        from legion_kbd_rgb.model import MODE_LABELS, Mode
+        self.assertEqual(MODE_LABELS, {Mode.OFF: "Off", Mode.SOLID: "Solid color", Mode.AURORA: "Aurora"})
