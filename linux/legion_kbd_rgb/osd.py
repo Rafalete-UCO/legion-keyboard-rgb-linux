@@ -1,62 +1,21 @@
 """On-screen display: a click-through layer-shell panel near the bottom of the active monitor."""
-import math
 import time
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, QUrl
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QLinearGradient, QPainter, QPen
+from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtQml import QQmlApplicationEngine, qmlRegisterType
 from PySide6.QtQuick import QQuickPaintedItem
 
+from .draw import (draw_box, draw_dot, draw_marker, draw_panel_background, draw_text, draw_brightness_slider, font,
+                   hue_gradient, text_width, white)
 from .frame import AuroraPhase
-from .model import DEFAULT_CYCLE, MAX_BRIGHTNESS, MODE_LABELS, MAX_CYCLE, MIN_CYCLE, Mode, hex_of, hsv, hue_sat_of
+from .model import DEFAULT_CYCLE, MAX_BRIGHTNESS, MODE_LABELS, MAX_CYCLE, MIN_CYCLE, Mode, hex_of, hue_sat_of
 
 W, HEADER_H, CHIPS_H, HINT_H, PICKER_H, BOTTOM_PAD, PAD, RADIUS = 440, 42, 54, 34, 104, 8, 16, 20
 MAX_H = HEADER_H + CHIPS_H + HINT_H + PICKER_H + BOTTOM_PAD
 FADE_IN, FADE_OUT, VISIBLE, AFTER_PICK = 0.12, 0.45, 2.0, 3.2
 HOTKEY = "Ctrl+Alt+B"
-
-
-def white(alpha):
-    return QColor(255, 255, 255, alpha)
-
-
-def font(px, bold=False, mono=False):
-    f = QFont("monospace" if mono else "Noto Sans")
-    f.setPixelSize(px)
-    f.setWeight(QFont.Weight.DemiBold if bold else QFont.Weight.Normal)
-    return f
-
-
-def text_width(f, text):
-    return QFontMetricsF(f).horizontalAdvance(text)
-
-
-def draw_box(p, rect, radius, brush, border):
-    p.setPen(QPen(border, 1) if border else Qt.PenStyle.NoPen)
-    p.setBrush(brush)
-    p.drawRoundedRect(rect, radius, radius)
-
-
-def draw_text(p, x, center_y, text, f, color):
-    fm = QFontMetricsF(f)
-    p.setFont(f)
-    p.setPen(color)
-    p.drawText(QPointF(x, center_y + (fm.ascent() - fm.descent()) / 2), text)
-
-
-def draw_dot(p, center, radius, brush, pen=None):
-    p.setPen(pen or Qt.PenStyle.NoPen)
-    p.setBrush(brush)
-    p.drawEllipse(center, radius, radius)
-
-
-def draw_sun(p, center, color):
-    draw_dot(p, center, 2.8, color)
-    p.setPen(QPen(color, 1.3))
-    for i in range(8):
-        ray = QPointF(math.cos(i * math.pi / 4), math.sin(i * math.pi / 4))
-        p.drawLine(center + ray * 4.6, center + ray * 6.4)
 
 
 class PanelPainter:
@@ -72,10 +31,7 @@ class PanelPainter:
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         height = MAX_H - (PICKER_H if self.mode == Mode.OFF else 0)
         panel = QRectF(0.5, 0.5, W - 1, height - 1)
-        background = QLinearGradient(panel.topLeft(), panel.bottomLeft())
-        background.setColorAt(0, QColor(32, 32, 40, 236))
-        background.setColorAt(1, QColor(20, 20, 26, 236))
-        draw_box(p, panel, RADIUS, background, white(40))
+        draw_panel_background(p, panel, RADIUS, 236)
 
         draw_text(p, PAD + 2, 22, "KEYBOARD BACKLIGHT", font(12, bold=True), white(150))
         self._brightness(p)
@@ -98,25 +54,12 @@ class PanelPainter:
             self._hint(p, bar.bottom() + 53, "Hold",
                        "to choose the color" if self.mode == Mode.SOLID else "to adjust the speed")
 
-    def _marker(self, p, x, y, color, ring):
-        draw_dot(p, QPointF(x, y + 2), 10, QColor(0, 0, 0, 90))
-        draw_dot(p, QPointF(x, y), 10, color, ring)
-
-    @staticmethod
-    def _hue_gradient(rect, phase=0.0, alpha=255):
-        gradient = QLinearGradient(rect.topLeft(), rect.topRight())
-        for i in range(7):
-            gradient.setColorAt(i / 6, QColor(*hsv(i * 60 + phase), alpha))
-        return gradient
-
     def _brightness(self, p):
         """Small meter at the right of the header."""
-        small, value = font(12), f"{self.brightness}%"
         bar = QRectF(W - PAD - 2 - 34 - 8 - 70, 20, 70, 4)
-        draw_sun(p, QPointF(bar.x() - 14, 22), white(150))
-        draw_box(p, bar, 2, white(40), None)
-        draw_box(p, QRectF(bar.x(), bar.y(), bar.width() * self.brightness / 100, 4), 2, white(190), None)
-        draw_text(p, W - PAD - 2 - text_width(small, value), 22, value, small, white(150))
+        draw_brightness_slider(p, bar, bar.width() * self.brightness / 100, self.brightness, sun_gap=14, right=W - PAD - 2,
+                               text={"font": font(12), "color": white(150)}, radius=2, track=white(40), border=None,
+                               fill=white(190))
 
     def _chips(self, p):
         gap, h = 8, CHIPS_H - 8
@@ -139,7 +82,7 @@ class PanelPainter:
             else:
                 phase = self.phase.advance(self.cycle)
                 box = QRectF(center.x() - 7, center.y() - 7, 14, 14)
-                draw_dot(p, center, 7, self._hue_gradient(box, phase, alpha))
+                draw_dot(p, center, 7, hue_gradient(box, phase, alpha))
             draw_text(p, x + 23, center.y(), name, label, white(255 if selected else 120))
 
     def _hint(self, p, y, before, after):
@@ -154,10 +97,10 @@ class PanelPainter:
         draw_text(p, x + key_w + gap, y, after, small, white(150))
 
     def _hue_bar(self, p, bar):
-        draw_box(p, bar, 7, self._hue_gradient(bar), white(50))
+        draw_box(p, bar, 7, hue_gradient(bar), white(50))
         hue, _ = hue_sat_of(self.solid)
         color = QColor(*self.solid)
-        self._marker(p, bar.x() + hue / 360 * bar.width(), bar.center().y(), color, QPen(white(255), 2.5))
+        draw_marker(p, QPointF(bar.x() + hue / 360 * bar.width(), bar.center().y()), 10, color, QPen(white(255), 2.5))
         mono, text = font(14, mono=True), hex_of(self.solid)
         x, y = (W - (12 + 7 + text_width(mono, text))) / 2, bar.bottom() + 23
         draw_dot(p, QPointF(x + 6, y), 6, color)
@@ -174,7 +117,7 @@ class PanelPainter:
         for i in range(steps + 1):
             tick = bar.x() + inset + i * step_w
             draw_dot(p, QPointF(tick, mid), 1.5, QColor(20, 20, 26, 90) if tick <= x else white(90))
-        self._marker(p, x, mid, QColor(236, 238, 242), QPen(QColor(150, 154, 164), 1.5))
+        draw_marker(p, QPointF(x, mid), 10, QColor(236, 238, 242), QPen(QColor(150, 154, 164), 1.5))
         y, small, mono = bar.bottom() + 23, font(13), font(14, mono=True)
         draw_text(p, bar.x(), y, "Slow", small, white(110))
         draw_text(p, bar.right() - text_width(small, "Fast"), y, "Fast", small, white(110))

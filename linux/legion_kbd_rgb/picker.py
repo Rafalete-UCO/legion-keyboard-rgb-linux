@@ -11,7 +11,8 @@ from PySide6.QtQuick import QQuickPaintedItem
 
 from .model import (BRIGHTNESS_STEP, DEFAULT_SOLID, MAX_BRIGHTNESS, MIN_BRIGHTNESS, clamp_brightness, hex_of, hsv,
                     hue_sat_of, parse_hex)
-from .osd import draw_box, draw_dot, draw_sun, draw_text, font, text_width, white
+from .draw import (add_hue_stops, draw_box, draw_brightness_slider, draw_dot, draw_marker, draw_panel_background,
+                   draw_text, font, text_width, white)
 
 SIZE = (320, 464)
 CENTER, WHEEL_R = QPointF(160, 174), 124
@@ -68,37 +69,26 @@ class HexEntry:
 def draw_wheel_panel(p, rgb, digits=None, brightness=MAX_BRIGHTNESS):
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     panel = QRectF(0.5, 0.5, SIZE[0] - 1, SIZE[1] - 1)
-    background = QLinearGradient(panel.topLeft(), panel.bottomLeft())
-    background.setColorAt(0, QColor(32, 32, 40, 245))
-    background.setColorAt(1, QColor(20, 20, 26, 245))
-    draw_box(p, panel, 20, background, white(40))
+    draw_panel_background(p, panel, 20, 245)
     draw_text(p, 18, 22, "KEYBOARD COLOR", font(12, bold=True), white(150))
 
-    hues = QConicalGradient(CENTER, 0)
-    for i in range(7):
-        hues.setColorAt(i / 6, QColor(*hsv(i * 60)))
-    draw_dot(p, CENTER, WHEEL_R, hues)
+    draw_dot(p, CENTER, WHEEL_R, add_hue_stops(QConicalGradient(CENTER, 0)))
     fade = QRadialGradient(CENTER, WHEEL_R)
     fade.setColorAt(0, white(255))
     fade.setColorAt(1, white(0))
     draw_dot(p, CENTER, WHEEL_R, fade)
 
     at, color = point_of(rgb), QColor(*rgb)
-    draw_dot(p, at + QPointF(0, 2), 12, QColor(0, 0, 0, 90))
-    draw_dot(p, at, 11, color, QPen(white(255), 3))
+    draw_marker(p, at, 11, color, QPen(white(255), 3), shadow_radius=12)
     draw_dot(p, at, 13, Qt.BrushStyle.NoBrush, QPen(QColor(0, 0, 0, 120), 1))
 
-    mid = SLIDER.center().y()
-    draw_sun(p, QPointF(SLIDER.x() - 22, mid), white(150))
     track = QLinearGradient(SLIDER.topLeft(), SLIDER.topRight())
     track.setColorAt(0, QColor(*(c // 10 for c in rgb)))
     track.setColorAt(1, color)
-    draw_box(p, SLIDER, 5, track, white(60))
-    knob = SLIDER.x() + (brightness - MIN_BRIGHTNESS) / (MAX_BRIGHTNESS - MIN_BRIGHTNESS) * SLIDER.width()
-    draw_dot(p, QPointF(knob, mid + 2), 9, QColor(0, 0, 0, 90))
-    draw_dot(p, QPointF(knob, mid), 9, QColor(236, 238, 242), QPen(QColor(150, 154, 164), 1.5))
-    value = f"{brightness}%"
-    draw_text(p, 282 - text_width(font(13), value), mid, value, font(13), white(200))
+    draw_brightness_slider(p, SLIDER,
+                           (brightness - MIN_BRIGHTNESS) / (MAX_BRIGHTNESS - MIN_BRIGHTNESS) * SLIDER.width(), brightness,
+                           sun_gap=22, right=282, text={"font": font(13), "color": white(200)}, radius=5,
+                           track=track, border=white(60), knob=True)
 
     typing = digits is not None
     mono = font(14, mono=True)
