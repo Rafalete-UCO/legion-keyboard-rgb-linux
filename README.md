@@ -205,18 +205,28 @@ The daemon is Python with PySide6 and layer-shell-qt. From `linux/`:
 ```sh
 python -m unittest discover -s tests -t .     # tests, no hardware needed
 ./legion-kbd-rgb daemon                       # run from the checkout
-./legion-kbd-rgb render-osd PREFIX            # regenerate the images in this README
+./legion-kbd-rgb render-osd PREFIX            # regenerate the images in this README (source checkout only; not in the installed package)
 ```
 
 | Path in `linux/legion_kbd_rgb/` | Purpose |
 |---|---|
-| `app.py` | Daemon: socket commands, tray icon, wiring |
-| `model.py` | Modes, saved settings, tap/hold logic |
+| `app.py` | Composition root: builds the pieces and wires them together |
+| `model.py` | Modes, settings, tap/hold `Controller` (no Qt, no I/O) |
+| `commands.py` | The one table of commands, shared by the CLI and the socket |
+| `control_socket.py` | Unix socket that receives commands for the daemon |
+| `store.py` | Where settings are saved |
+| `frame.py`, `phase.py` | Pure lighting math; the shared Aurora hue |
+| `worker.py`, `lamp.py` | Lighting thread and LampArray output |
+| `firmware_mode.py` | Privileged firmware helper |
 | `osd.py`, `osd.qml` | On-screen panel |
 | `picker.py`, `picker.qml` | Color wheel and code entry |
-| `lamp.py`, `worker.py` | LampArray output and its thread |
-| `firmware_mode.py` | Privileged firmware helper |
+| `draw.py` | Drawing helpers shared by the panel and the wheel |
+| `display.py` | Which monitor the panel appears on |
+| `tray.py` | Tray icon and menu |
+| `suspend.py` | Re-applies the colors after resume |
 | `hyprland.py` | Global shortcuts client |
+
+`linux/dev/render_previews.py` draws the images; it is not installed by the package.
 
 The images above are drawn by the application's own code, without a desktop behind them.
 
