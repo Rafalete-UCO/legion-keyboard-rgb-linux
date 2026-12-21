@@ -9,13 +9,12 @@ from PySide6.QtQml import QQmlApplicationEngine, qmlRegisterType
 from PySide6.QtQuick import QQuickPaintedItem
 
 from .frame import AuroraPhase
-from .model import DEFAULT_CYCLE, MAX_BRIGHTNESS, MAX_CYCLE, MIN_CYCLE, Mode, hex_of, hsv, hue_sat_of
+from .model import DEFAULT_CYCLE, MAX_BRIGHTNESS, MODE_LABELS, MAX_CYCLE, MIN_CYCLE, Mode, hex_of, hsv, hue_sat_of
 
 W, HEADER_H, CHIPS_H, HINT_H, PICKER_H, BOTTOM_PAD, PAD, RADIUS = 440, 42, 54, 34, 104, 8, 16, 20
 MAX_H = HEADER_H + CHIPS_H + HINT_H + PICKER_H + BOTTOM_PAD
 FADE_IN, FADE_OUT, VISIBLE, AFTER_PICK = 0.12, 0.45, 2.0, 3.2
 HOTKEY = "Ctrl+Alt+B"
-NAMES = ("Off", "Solid", "Aurora")
 
 
 def white(alpha):
@@ -123,7 +122,7 @@ class PanelPainter:
         gap, h = 8, CHIPS_H - 8
         w = (W - 2 * PAD - 2 * gap) / 3
         label = font(16, bold=True)
-        for mode, name in zip(Mode, NAMES):
+        for mode, name in MODE_LABELS.items():
             rect = QRectF(PAD + mode * (w + gap), HEADER_H, w, h)
             selected = mode == self.mode
             if selected:
@@ -204,14 +203,17 @@ class Osd(QObject):
         self._panel = self._window.findChild(Panel, "panel")
         self._shown_at = self._last_input = 0.0
         self._hold = VISIBLE
+        self._adjusting = False  # asked to show the speed/color adjustment: stay until released
         self._frame = QTimer(self, interval=16)
         self._frame.timeout.connect(self._animate)
 
     def show_mode(self, s):
-        self._hold = AFTER_PICK if self._panel.painter.adjusting else VISIBLE
+        self._hold = AFTER_PICK if self._adjusting else VISIBLE
+        self._adjusting = False
         self._show(PanelPainter(s.mode, s.solid, s.cycle, brightness=s.brightness, phase=self._phase))
 
     def show_adjust(self, s):
+        self._adjusting = True
         self._show(PanelPainter(s.mode, s.solid, s.cycle, True, s.brightness, self._phase))
 
     def hide(self):
@@ -232,7 +234,7 @@ class Osd(QObject):
         now = time.monotonic()
         level = min(1.0, (now - self._shown_at) / FADE_IN)
         idle = now - self._last_input - self._hold
-        if not self._panel.painter.adjusting and idle > 0:
+        if not self._adjusting and idle > 0:
             if idle >= FADE_OUT:
                 self._frame.stop()
                 self._window.setVisible(False)

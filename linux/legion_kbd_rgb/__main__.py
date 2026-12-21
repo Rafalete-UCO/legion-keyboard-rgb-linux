@@ -54,7 +54,7 @@ def main():
         from .app import run
         return run(socket_path())
     if len(args) == 2 and args[0] == "render-osd":
-        from .app import render_previews
+        from dev.render_previews import render_previews
         render_previews(args[1])
         return 0
     if not commands.is_valid(args):
