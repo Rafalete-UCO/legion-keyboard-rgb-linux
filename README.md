@@ -39,8 +39,9 @@ Holding only works where the hotkey is the Hyprland global shortcut, and the pan
 | Backspace | Edit the current code |
 | Ctrl+V | Paste a code |
 | Click a *Wallpaper* swatch | Preview that role of the [wallpaper scheme](#command-line); keeping it makes Solid follow the wallpaper with that role. While Solid follows the wallpaper, its role is already marked. Without a scheme, the row says so. |
-| Enter, or click outside the panel | Keep the color |
-| Esc | Cancel and restore the previous color and brightness |
+| Drag the slider under the swatches | Set the [wallpaper saturation](#command-line), from white on the left to the role's pure hue on the right. The swatches change live, and so does the keyboard while a swatch is chosen. The slider is only there while there is a wallpaper scheme. |
+| Enter, or click outside the panel | Keep the color, and the wallpaper saturation even if the color was picked by hand |
+| Esc | Cancel and restore the previous color, brightness and wallpaper saturation |
 
 
 ### Hold in Off
@@ -305,6 +306,8 @@ legion-kbd-rgb solid wallpaper [primary|secondary|tertiary]
 legion-kbd-rgb pick              open the color wheel
 legion-kbd-rgb aurora [SECONDS]  color cycle, optionally setting its length (2-20)
 legion-kbd-rgb brightness [N]    print the brightness, or set it: 60, +10 or -10
+legion-kbd-rgb wallpaper saturation [N]
+                                 print the wallpaper saturation, or set it: 60, +10 or -10 (0-100 %)
 legion-kbd-rgb status            print the current mode
 legion-kbd-rgb probe             describe the ITE controllers (read-only)
 legion-kbd-rgb quit              stop the daemon
@@ -314,7 +317,9 @@ legion-kbd-rgb hand-back         return the keyboard to the firmware if the daem
 
 Quote colors in the shell: `legion-kbd-rgb solid '#FF8800'`.
 
-`solid wallpaper` reads the wallpaper scheme that [Caelestia](https://github.com/caelestia-dots/shell) writes to `$XDG_STATE_HOME/caelestia/scheme.json` (by default `~/.local/state/caelestia/scheme.json`). The keyboard shows the role's hue at full saturation, because the scheme's pastel colors look almost white on the LEDs; a role that is nearly grey shows white. Brightness does not change. While Solid follows the wallpaper, a new wallpaper changes the keyboard by itself, without the on-screen display; in Aurora or Off the mode stays and the new color is there the next time you switch to Solid. If the file goes missing or is corrupt, the keyboard keeps its last color and picks up the next scheme Caelestia writes. Without that file the command answers `no wallpaper scheme found`, and `status` ends in `wallpaper=<role>` while Solid follows the wallpaper. The *Wallpaper* swatches of the color wheel and the tray's *Follow wallpaper* submenu do the same with the mouse. The submenu it checks the role followed, is greyed out while there is no scheme, and the tray tooltip reads `LegionKbdRgb - Solid (wallpaper)`.
+`solid wallpaper` reads the wallpaper scheme that [Caelestia](https://github.com/caelestia-dots/shell) writes to `$XDG_STATE_HOME/caelestia/scheme.json` (by default `~/.local/state/caelestia/scheme.json`). The keyboard shows the role's hue at the wallpaper saturation, not the role's own saturation, because the scheme's pastel colors look almost white on the LEDs; a role that is nearly grey shows white. Brightness does not change. While Solid follows the wallpaper, a new wallpaper changes the keyboard by itself, without the on-screen display; in Aurora or Off the mode stays and the new color is there the next time you switch to Solid. If the file goes missing or is corrupt, the keyboard keeps its last color and picks up the next scheme Caelestia writes. Without that file the command answers `no wallpaper scheme found`, and `status` ends in `wallpaper=<role>` while Solid follows the wallpaper. The *Wallpaper* swatches of the color wheel and the tray's *Follow wallpaper* submenu do the same with the mouse. The submenu it checks the role followed, is greyed out while there is no scheme, and the tray tooltip reads `LegionKbdRgb - Solid (wallpaper)`.
+
+`wallpaper saturation` sets how close to white the wallpaper colors are on the keyboard: 100 % (the default) is the role's pure hue, lower values give pastel tones, 0 % is white. One value applies to every role, and colors chosen by hand on the color wheel are not affected. While Solid follows the wallpaper, the keyboard moves to the new color without the on-screen display; otherwise the value is only saved and used the next time Solid follows the wallpaper. It is saved and restored at login like the other settings.
 
 `legion-kbd-rgb probe` lists every ITE (`048D`) HID interface with what it declares: whether it is a LampArray, its feature report sizes, whether it has the 960-byte report 7 used by the firmware switch, whether the controller is in the supported table and, for a LampArray, the udev rule that grants access to it. It only reads `/sys`: it opens no device, needs neither root nor the daemon, and its output can be pasted into an issue.
 

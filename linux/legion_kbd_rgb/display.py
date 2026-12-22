@@ -27,9 +27,15 @@ class Display:
         else:
             self.osd.show_mode(s)
 
-    def open_picker(self, s, swatches=None):
+    def open_picker(self, s, swatches=None, hues=None):
         self.osd.hide()
-        self.picker.open(s.solid, s.brightness, swatches, followed_role(s))
+        self.picker.open(s.solid, s.brightness, swatches, followed_role(s), s.wallpaper_saturation, hues)
+
+    def show_swatches(self, swatches):
+        self.picker.show_swatches(swatches)
+
+    def show_wallpaper_saturation(self, s, swatches):
+        self.picker.show_wallpaper_saturation(s.wallpaper_saturation, swatches)
 
     def set_ticking(self, on):
         self._ticker.start() if on else self._ticker.stop()

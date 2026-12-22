@@ -69,7 +69,7 @@ class PanelPainter:
     def _brightness(self, p):
         """Small meter at the right of the header."""
         bar = QRectF(W - PAD - 2 - 34 - 8 - 70, 20, 70, 4)
-        draw_brightness_meter(p, bar, bar.width() * self.brightness / 100, self.brightness, sun_gap=14, right=W - PAD - 2,
+        draw_brightness_meter(p, bar, bar.width() * self.brightness / 100, self.brightness, icon_gap=14, right=W - PAD - 2,
                               text_font=font(12), text_color=white(150), radius=2, track=white(40), fill=white(190))
 
     def _chips(self, p):

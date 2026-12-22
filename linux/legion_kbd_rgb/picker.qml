@@ -20,6 +20,6 @@ Window {
         try { LayerShell.Window.wantsToBeOnActiveScreen = true } catch (e) {}
     }
     MouseArea { anchors.fill: parent; onPressed: wheel.accept() }
-    // Size: SIZE in picker.py.
+    // Size: SIZE in picker.py; the wheel grows taller itself while there is a wallpaper scheme.
     Wheel { id: wheel; objectName: "wheel"; width: 320; height: 508; anchors.centerIn: parent; focus: true }
 }

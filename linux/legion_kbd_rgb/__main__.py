@@ -20,6 +20,9 @@ usage: legion-kbd-rgb COMMAND
   pick              open the color wheel
   aurora [SECONDS]  color cycle, optionally setting its length (2-20)
   brightness [N]    print the brightness, or set it: 60, +10 or -10 (10-100 %)
+  wallpaper saturation [N]
+                    print how close to white the wallpaper colors are, or set it:
+                    60, +10 or -10 (0-100 %, default 100: the role's pure hue)
   status            print the current mode
   probe             describe the ITE controllers (read-only, needs no daemon)
   quit              stop the daemon

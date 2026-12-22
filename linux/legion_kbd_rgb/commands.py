@@ -27,9 +27,11 @@ class FollowWallpaper:
 
 
 def _solid(*args):
-    """'#RRGGBB', 'wallpaper' or 'wallpaper ROLE'. Checks its own number of arguments,
+    """Nothing, '#RRGGBB', 'wallpaper' or 'wallpaper ROLE'. Checks its own number of arguments,
     which depends on the first one."""
     match args:
+        case ():
+            return None
         case ("wallpaper",):
             return FollowWallpaper()
         case ("wallpaper", role):
@@ -49,19 +51,41 @@ def _seconds(text):
         raise CommandError(f"bad number {text!r}") from e
 
 
-def _brightness(text):
+def _percent(text, what):
     """Return (relative, percent) from '60', '60%', '+10' or '-10'."""
     try:
         return text[0] in "+-", int(text.removesuffix("%"))
     except (ValueError, IndexError) as e:
-        raise CommandError(f"bad brightness {text!r}") from e
+        raise CommandError(f"bad {what} {text!r}") from e
+
+
+def _brightness(text):
+    return _percent(text, "brightness")
+
+
+@dataclass(frozen=True)
+class WallpaperSaturation:
+    change: tuple = None  # (relative, percent), or None to print it
+
+
+def _wallpaper(*args):
+    """'saturation' or 'saturation N'."""
+    match args:
+        case ("saturation",):
+            return WallpaperSaturation()
+        case ("saturation", value):
+            return WallpaperSaturation(_percent(value, "wallpaper saturation"))
+        case ("saturation", *_):
+            raise CommandError("too many arguments for wallpaper saturation")
+    raise CommandError("expected wallpaper saturation [N]")
 
 
 # name -> (converter for the optional arguments, most arguments); (None, 0): takes no argument;
-# most None: the converter checks the number itself
+# most None: the converter checks the number itself, and is called even without arguments
 _ARGUMENTS = {
     "next": (None, 0), "off": (None, 0), "pick": (None, 0), "status": (None, 0), "quit": (None, 0),
     "solid": (_solid, None), "aurora": (_seconds, 1), "brightness": (_brightness, 1),
+    "wallpaper": (_wallpaper, None),
 }
 
 
@@ -79,7 +103,18 @@ def parse(line):
     convert, most = _ARGUMENTS[name]
     if most is not None and len(args) > most:
         raise CommandError(f"too many arguments for {name}")
-    return Action(name, convert(*args) if args else None)
+    if most is None or args:
+        return Action(name, convert(*args))
+    return Action(name)
+
+
+def _print_or_set_percent(current, change, set_it):
+    """Answer `current` as "NN%" when `change` is None; else call set_it with `change`, (relative, percent),
+    applied to it."""
+    if change is None:
+        return f"{current}%"
+    relative, percent = change
+    set_it((current if relative else 0) + percent)
 
 
 def run(action, controller, quit=lambda: None):
@@ -107,10 +142,9 @@ def run(action, controller, quit=lambda: None):
             else:
                 c.set_cycle(arg)
         case "brightness":
-            if arg is None:
-                return f"{s.brightness}%"
-            relative, percent = arg
-            c.set_brightness((s.brightness if relative else 0) + percent)
+            return _print_or_set_percent(s.brightness, arg, c.set_brightness)
+        case "wallpaper":
+            return _print_or_set_percent(s.wallpaper_saturation, arg.change, c.set_wallpaper_saturation)
         case "status":
             following = f" wallpaper={s.role}" if s.following else ""
             return f"{s.mode.name.lower()} color={hex_of(s.solid)} cycle={s.cycle}s brightness={s.brightness}%{following}"
