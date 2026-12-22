@@ -27,11 +27,12 @@ def stopped(code, status, result="success"):
 
 
 class AfterStopTests(unittest.TestCase):
-    def test_wayland_loss_returns_the_keyboard_and_says_why(self):
+    def test_wayland_loss_returns_the_keyboard_and_says_why_without_warning(self):
         lamp = FakeLamp()
-        with self.assertLogs("legion_kbd_rgb.session_end", "WARNING") as logs:
+        with self.assertLogs("legion_kbd_rgb.session_end", "INFO") as logs:
             after_stop(stopped("exited", "255"), lamp)
         self.assertEqual(lamp.handed_back, 1)
+        self.assertEqual([r.levelname for r in logs.records], ["INFO"])  # every logout ends this way
         self.assertIn("Wayland session went away", logs.output[0])
 
     def test_a_clean_stop_leaves_it_alone_because_the_daemon_already_did_it(self):
@@ -69,7 +70,7 @@ class AfterStopTests(unittest.TestCase):
 
     def test_outside_systemd_it_hands_back_unconditionally(self):
         lamp = FakeLamp()
-        with self.assertLogs("legion_kbd_rgb.session_end", "WARNING"):
+        with self.assertLogs("legion_kbd_rgb.session_end", "INFO"):
             after_stop({}, lamp)
         self.assertEqual(lamp.handed_back, 1)
 

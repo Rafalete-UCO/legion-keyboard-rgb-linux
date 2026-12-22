@@ -39,4 +39,6 @@ def after_stop(env, lamp, shutting_down=system_is_stopping):
         else:
             log.warning("Could not return the keyboard to the firmware after %s: %s", reason, e)
         return
-    log.warning("Returned the keyboard to the firmware because %s", reason)
+    # A lost Wayland session is how every logout ends; only a daemon that died otherwise is worth a warning.
+    crashed = "EXIT_CODE" in env and not (env["EXIT_CODE"] == "exited" and env.get("EXIT_STATUS") == WAYLAND_LOSS)
+    log.log(logging.WARNING if crashed else logging.INFO, "Returned the keyboard to the firmware because %s", reason)
