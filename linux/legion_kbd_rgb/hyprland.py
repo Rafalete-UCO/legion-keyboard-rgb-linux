@@ -62,7 +62,8 @@ class ShortcutKeeper(QObject):
     """Keeps the shortcut registered: retries with growing waits, re-registers after a lost connection.
 
     Each attempt connects on a short-lived thread, so a stalled compositor never blocks the GUI.
-    An outage is logged once as a warning; the retries that follow only at debug level.
+    A failed attempt starts an outage, logged once as a warning; the retries that follow only at debug level.
+    A lost connection alone is not one.
     `registered` tells whether the shortcut is live now; `on_change(registered)` fires when it flips.
     """
 
@@ -157,6 +158,7 @@ class ShortcutKeeper(QObject):
         try:
             self._shortcut.dispatch()
         except OSError as e:
-            self._outage("Hotkey connection lost (%s); registering again", e)
+            # Also how a logout looks: it only becomes an outage if registering again fails.
+            log.info("Hotkey connection lost (%s); registering again", e)
             self._drop()
             self._retry_later()
