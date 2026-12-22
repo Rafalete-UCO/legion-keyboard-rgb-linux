@@ -75,5 +75,54 @@ class ControllerTransitionTest(unittest.TestCase):
         self.assertEqual(self.last(), ((Mode.SOLID, RED, 80), False))
 
 
+class OffTransitionTest(unittest.TestCase):
+    """Solid <-> Off: the worker fades the brightness when render asks for a transition."""
+    def setUp(self):
+        self.view = TransitionView()
+        self.store = MemorySettingsStore(Settings(Mode.SOLID, solid=RED, brightness=50))
+        self.c = Controller(self.store, self.view, scheme_source=MemorySchemeSource(dict(PASTEL)))
+
+    def last(self):
+        return self.view.rendered[-1], self.view.transitions[-1]
+
+    def from_off(self):
+        self.store = MemorySettingsStore(Settings(Mode.OFF, solid=RED, brightness=50))
+        self.c = Controller(self.store, self.view, scheme_source=MemorySchemeSource(dict(PASTEL)))
+
+    def test_off_from_the_cli_has_one(self):
+        commands.execute("off", self.c)
+        self.assertEqual(self.last(), ((Mode.OFF, RED, 50), True))
+
+    def test_off_from_the_tray_has_one(self):
+        self.c.apply(Mode.OFF)
+        self.assertEqual(self.last(), ((Mode.OFF, RED, 50), True))
+
+    def test_solid_from_the_cli_has_one(self):
+        self.from_off()
+        commands.execute("solid", self.c)
+        self.assertEqual(self.last(), ((Mode.SOLID, RED, 50), True))
+
+    def test_a_tap_in_off_goes_to_solid_with_one(self):
+        self.from_off()
+        self.c.press()
+        self.assertEqual(self.last(), ((Mode.SOLID, RED, 50), True))
+
+    def test_the_osd_shows_the_target_mode_at_once(self):
+        commands.execute("off", self.c)
+        self.assertEqual(self.view.shown[-1], (Mode.OFF, RED))
+
+    def test_startup_in_off_is_instant(self):
+        self.from_off()
+        self.c.start()
+        self.assertEqual(self.last(), ((Mode.OFF, RED, 50), False))
+
+    def test_cancelling_the_wheel_opened_from_off_fades_back_to_black(self):
+        self.from_off()
+        commands.execute("pick", self.c)
+        self.c.preview_solid(BLUE)
+        self.c.cancel_wheel()
+        self.assertEqual(self.last(), ((Mode.OFF, RED, 50), True))
+
+
 if __name__ == "__main__":
     unittest.main()

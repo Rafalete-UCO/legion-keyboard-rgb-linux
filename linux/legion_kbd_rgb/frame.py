@@ -63,8 +63,11 @@ def changes_look(old, new):
     return _look(old) != _look(new)
 
 
+_FADING = {Mode.SOLID, Mode.OFF}  # Off is black, so to or from it is a brightness fade, hue unchanged
+
+
 def _has_transition(old, new):
-    return old.mode == new.mode == Mode.SOLID
+    return old.mode in _FADING and new.mode in _FADING
 
 
 def transition_after(current, old, new, wanted, shown, now):
