@@ -24,6 +24,10 @@ class FirmwareParityTest(unittest.TestCase):
     def test_device_identity_matches(self):
         self.assertEqual(firmware_mode.HID_ID, "HID_ID=" + hid_id(lamp.VENDOR, lamp.VERIFIED_PRODUCT))
 
+    def test_lamp_array_identity_and_control_report_match(self):
+        self.assertEqual(firmware_mode.LAMP_ARRAY_PREFIX, lamp.LAMP_ARRAY_PREFIX)
+        self.assertEqual(len(firmware_mode.AUTONOMOUS_ON), lamp.CONTROL_LEN)
+
     def test_feature_report_ioctl_matches(self):
         with mock.patch.object(firmware_mode, "find_device", return_value="/dev/hidrawX"), \
                 mock.patch.object(firmware_mode.os, "open", return_value=-1), \

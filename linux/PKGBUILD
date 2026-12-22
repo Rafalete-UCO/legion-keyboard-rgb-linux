@@ -1,7 +1,7 @@
 # Builds from this checkout: run `makepkg -si` in this directory.
 pkgname=legion-kbd-rgb
 pkgver=1.1.2
-pkgrel=6
+pkgrel=7
 pkgdesc="Keyboard backlight control for Lenovo Legion laptops with a HID LampArray keyboard"
 arch=(any)
 url="https://github.com/Rafalete-UCO/utils-legion-keyboard-rgb"
@@ -24,7 +24,7 @@ package() {
   install -Dm644 -t "$pkgdir/usr/lib/systemd/user" legion-kbd-rgb.service
   install -Dm644 -t "$pkgdir/usr/share/applications" legion-kbd-rgb.desktop
   install -Dm644 legion_kbd_rgb/icon.png "$pkgdir/usr/share/icons/hicolor/64x64/apps/$pkgname.png"
-  install -Dm644 -t "$pkgdir/usr/lib/systemd/system" legion-kbd-rgb-firmware.socket legion-kbd-rgb-firmware@.service
+  install -Dm644 -t "$pkgdir/usr/lib/systemd/system" legion-kbd-rgb-firmware.socket legion-kbd-rgb-firmware@.service legion-kbd-rgb-firmware-shutdown.service
   install -Dm644 -t "$pkgdir/usr/lib/udev/rules.d" 70-legion-kbd-rgb.rules
   install -Dm644 ../LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }
