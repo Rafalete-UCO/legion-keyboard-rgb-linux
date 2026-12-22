@@ -38,6 +38,13 @@ class HoldHintsTest(unittest.TestCase):
             self.assertNotIn("Hold", drawn)
             self.assertIn("Press", drawn)
 
+    def test_without_the_hold_hint_the_panel_drops_its_empty_band(self):
+        from legion_kbd_rgb.model import Mode
+        self.assertEqual(self.painter(Mode.SOLID).height, 242)
+        self.assertEqual(self.painter(Mode.SOLID, hold_hints=False).height, 212)
+        self.assertEqual(self.painter(Mode.AURORA, adjusting=True, hold_hints=False).height, 242)  # "Release" stays
+        self.assertEqual(self.painter(Mode.OFF, hold_hints=False).height, 138)
+
     def test_osd_follows_the_shortcut_state_on_the_next_show(self):
         from legion_kbd_rgb.model import Mode, Settings
         from legion_kbd_rgb.osd import Osd

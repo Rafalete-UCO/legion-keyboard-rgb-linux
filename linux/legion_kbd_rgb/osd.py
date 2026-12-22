@@ -15,6 +15,7 @@ from .phase import AuroraPhase
 from .model import DEFAULT_CYCLE, MAX_BRIGHTNESS, MODE_LABELS, MAX_CYCLE, MIN_CYCLE, Mode, hex_of, hue_sat_of
 
 W, HEADER_H, CHIPS_H, HINT_H, PICKER_H, BOTTOM_PAD, PAD, RADIUS = 440, 42, 54, 34, 104, 8, 16, 20
+HOLD_HINT_H = 30  # the "Hold/Release ..." line at the bottom of PICKER_H
 MAX_H = HEADER_H + CHIPS_H + HINT_H + PICKER_H + BOTTOM_PAD
 FADE_IN, FADE_OUT, VISIBLE, AFTER_PICK = 0.12, 0.45, 2.0, 3.2
 HOTKEY = "Ctrl+Alt+B"
@@ -32,10 +33,16 @@ class PanelPainter:
         self.adjusting, self.brightness = adjusting, brightness
         self.hold_hints = hold_hints  # only where holding the hotkey does something (Hyprland, once registered)
 
+    @property
+    def height(self):
+        """Of the panel drawn from the top of the (always MAX_H high) window; the rest stays transparent."""
+        if self.mode == Mode.OFF:
+            return MAX_H - PICKER_H
+        return MAX_H - (0 if self.adjusting or self.hold_hints else HOLD_HINT_H)
+
     def draw(self, p):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        height = MAX_H - (PICKER_H if self.mode == Mode.OFF else 0)
-        panel = QRectF(0.5, 0.5, W - 1, height - 1)
+        panel = QRectF(0.5, 0.5, W - 1, self.height - 1)
         draw_panel_background(p, panel, RADIUS, 236)
 
         draw_text(p, PAD + 2, 22, "KEYBOARD BACKLIGHT", font(12, bold=True), white(150))
@@ -140,8 +147,8 @@ class Osd(QObject):
     def __init__(self, parent=None, phase=None, layer_shell=None):
         super().__init__(parent)
         # Without layer-shell (GNOME) the panel would be a normal window that steals the keyboard focus: never show it.
-        self._shown = compositor_has_layer_shell() if layer_shell is None else layer_shell
-        if not self._shown:
+        self._has_layer_shell = compositor_has_layer_shell() if layer_shell is None else layer_shell
+        if not self._has_layer_shell:
             log.warning("No layer-shell: the on-screen panel is disabled")
         self._phase = phase or AuroraPhase()
         qmlRegisterType(Panel, "LegionKbdRgb", 1, 0, "Panel")
@@ -168,14 +175,15 @@ class Osd(QObject):
 
     def show_adjust(self, s):
         self._adjusting = True
-        self._show(PanelPainter(s.mode, s.solid, s.cycle, True, s.brightness, self._phase, self._hold_hints))
+        self._show(PanelPainter(s.mode, s.solid, s.cycle, adjusting=True, brightness=s.brightness, phase=self._phase,
+                                hold_hints=self._hold_hints))
 
     def hide(self):
         self._frame.stop()
         self._window.setVisible(False)
 
     def _show(self, painter):
-        if not self._shown:
+        if not self._has_layer_shell:
             return
         self._panel.painter = painter
         self._last_input = time.monotonic()
