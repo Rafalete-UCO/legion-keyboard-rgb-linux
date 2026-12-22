@@ -67,7 +67,7 @@ class Settings:
     brightness: int = MAX_BRIGHTNESS
 
 
-NEXT_DEBOUNCE = 0.3  # seconds
+NEXT_DEBOUNCE = 0.8  # seconds
 
 
 class Controller:

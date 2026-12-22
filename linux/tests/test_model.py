@@ -49,9 +49,16 @@ class ControllerTest(unittest.TestCase):
             c.next(); self.now += 1 / 30
         self.assertEqual(self.s.mode, Mode.SOLID)
 
+    def test_a_held_shortcut_with_a_slow_first_repeat_changes_the_mode_once(self):
+        c = self.make(Mode.OFF)
+        c.next(); self.now += 0.6  # VM finding: first auto-repeat arrives 0.5-0.6 s after the press
+        for _ in range(45):  # then 30 Hz
+            c.next(); self.now += 1 / 30
+        self.assertEqual(self.s.mode, Mode.SOLID)
+
     def test_next_commands_apart_change_the_mode_each_time(self):
         c = self.make(Mode.OFF)
-        c.next(); self.now += 0.4; c.next()
+        c.next(); self.now += 1.0; c.next()
         self.assertEqual(self.s.mode, Mode.AURORA)
 
     def test_hold_in_solid_opens_wheel(self):
