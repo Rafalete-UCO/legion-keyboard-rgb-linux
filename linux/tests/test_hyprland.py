@@ -2,12 +2,12 @@ import logging
 import time
 import unittest
 
-from PySide6.QtCore import QCoreApplication
+from PySide6.QtWidgets import QApplication
 
 from legion_kbd_rgb.hyprland import ShortcutKeeper
 from tests.fake_compositor import FakeCompositor
 
-app = QCoreApplication.instance() or QCoreApplication([])
+app = QApplication.instance() or QApplication([])
 
 
 def wait_for(condition, timeout=3):
