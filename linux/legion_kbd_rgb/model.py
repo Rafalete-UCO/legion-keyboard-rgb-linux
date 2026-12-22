@@ -117,8 +117,10 @@ class Controller:
     """Turns hotkey press/release into mode changes and adjustments.
 
     Tap: next mode. Hold: open the color wheel in Solid, step the speed in Aurora.
-    `view` receives render(settings), show_mode(settings), show_adjust(settings),
+    `view` receives render(settings, transition), show_mode(settings), show_adjust(settings),
     show_brightness(settings), open_picker(settings, swatches) and set_ticking(bool); while ticking, tick() must be called about every 30 ms.
+    render's `transition` tells a change of the keyboard's color, which moves there gradually,
+    from restoring it or a preview, shown at once (see Transition in GLOSSARY.md).
     `scheme_source` is a scheme source (see scheme.py), or None when there is none.
     """
 
@@ -134,11 +136,11 @@ class Controller:
         self._last_next = float("-inf")
         self._before_wheel = None
 
-    def apply(self, mode=None, show=True):
+    def apply(self, mode=None, show=True, transition=True):
         if mode is not None:
             self.settings.mode = Mode(mode)
             self._before_wheel = None  # the mode changed some other way: nothing to cancel back to
-        self.view.render(self.settings)
+        self.view.render(self.settings, transition)
         if show:
             self.view.show_mode(self.settings)
         self.store.save(self.settings)
@@ -146,11 +148,11 @@ class Controller:
     def preview_solid(self, rgb):
         """Show a color on the keyboard without saving it yet."""
         self.settings.mode, self.settings.solid = Mode.SOLID, tuple(rgb)
-        self.view.render(self.settings)
+        self.view.render(self.settings, False)
 
     def preview_brightness(self, percent):
         self.settings.brightness = clamp_brightness(percent)
-        self.view.render(self.settings)
+        self.view.render(self.settings, False)
 
     def set_brightness(self, percent):
         self.preview_brightness(percent)
@@ -190,14 +192,14 @@ class Controller:
         if self._before_wheel is not None or not self._take_wallpaper_color():
             return
         if s.mode == Mode.SOLID:
-            self.view.render(s)
+            self.view.render(s, True)
         self.store.save(s)
 
     def start(self):
         """Show the saved settings without the OSD. While following, take the wallpaper's
         current color first: it may have changed while the daemon was not running."""
         self._take_wallpaper_color()
-        self.apply(show=False)
+        self.apply(show=False, transition=False)
 
     def _take_wallpaper_color(self):
         """While following, set solid to the followed role's color. Returns whether it changed."""
@@ -257,7 +259,7 @@ class Controller:
         s = self.settings
         s.mode, s.solid, s.brightness, s.following, s.role = self._before_wheel
         self._before_wheel = None
-        self.view.render(s)
+        self.view.render(s, True)
         self.scheme_changed()  # ignored while the wheel was open
 
     def next(self):
@@ -315,5 +317,5 @@ class Controller:
             return
         self._last_step = now
         s.cycle = MAX_CYCLE if s.cycle <= MIN_CYCLE else s.cycle - 1
-        self.view.render(s)
+        self.view.render(s, False)
         self.view.show_adjust(s)

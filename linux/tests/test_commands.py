@@ -10,7 +10,7 @@ class View:
     def __init__(self):
         self.opened = 0
 
-    def render(self, s): pass
+    def render(self, s, transition=False): pass
     def show_mode(self, s): pass
     def show_adjust(self, s): pass
     def show_brightness(self, s): pass
@@ -91,7 +91,7 @@ class RecordingView(View):
         super().__init__()
         self.rendered, self.shown = [], []
 
-    def render(self, s): self.rendered.append((s.mode, s.solid, s.brightness))
+    def render(self, s, transition=False): self.rendered.append((s.mode, s.solid, s.brightness))
     def show_mode(self, s): self.shown.append((s.mode, s.solid))
 
 

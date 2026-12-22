@@ -1,0 +1,79 @@
+"""Which keyboard changes from the Controller ask for a transition (see Transition in GLOSSARY.md)."""
+import unittest
+
+from legion_kbd_rgb import commands
+from legion_kbd_rgb.model import Controller, Mode, Settings
+from legion_kbd_rgb.scheme import MemorySchemeSource
+from legion_kbd_rgb.store import MemorySettingsStore
+from tests.test_commands import PASTEL, RecordingView
+
+RED, BLUE = (255, 0, 0), (0, 0, 255)
+
+
+class TransitionView(RecordingView):
+    def __init__(self):
+        super().__init__()
+        self.transitions = []
+
+    def render(self, s, transition=False):
+        super().render(s)
+        self.transitions.append(transition)
+
+
+class ControllerTransitionTest(unittest.TestCase):
+    def setUp(self):
+        self.view = TransitionView()
+        self.source = MemorySchemeSource(dict(PASTEL))
+        self.store = MemorySettingsStore(Settings(Mode.SOLID, solid=RED, brightness=50))
+        self.c = Controller(self.store, self.view, scheme_source=self.source)
+
+    def last(self):
+        return self.view.rendered[-1], self.view.transitions[-1]
+
+    def test_startup_shows_the_color_at_once(self):
+        self.c.start()
+        self.assertEqual(self.last(), ((Mode.SOLID, RED, 50), False))
+
+    def test_a_color_by_hand_has_one(self):
+        commands.execute("solid #0000FF", self.c)
+        self.assertEqual(self.last(), ((Mode.SOLID, BLUE, 50), True))
+
+    def test_reset_from_the_tray_has_one(self):
+        self.c.set_solid((1, 2, 3))
+        self.assertTrue(self.view.transitions[-1])
+
+    def test_following_the_wallpaper_has_one(self):
+        commands.execute("solid wallpaper secondary", self.c)
+        self.assertTrue(self.view.transitions[-1])
+
+    def test_a_new_wallpaper_color_while_following_has_one(self):
+        commands.execute("solid wallpaper primary", self.c)
+        self.source.scheme = dict(PASTEL, primary=(0, 255, 0))
+        self.c.scheme_changed()
+        self.assertEqual(self.last(), ((Mode.SOLID, (0, 255, 0), 50), True))
+
+    def test_the_wheel_preview_is_instant(self):
+        self.c.open_wheel()
+        self.c.preview_solid(BLUE)
+        self.assertEqual(self.last(), ((Mode.SOLID, BLUE, 50), False))
+        self.c.preview_brightness(70)
+        self.assertFalse(self.view.transitions[-1])
+
+    def test_accepting_the_wheel_has_one(self):
+        self.c.open_wheel()
+        self.c.accept_wheel(BLUE, 50)
+        self.assertEqual(self.last(), ((Mode.SOLID, BLUE, 50), True))
+
+    def test_cancelling_the_wheel_goes_back_with_one(self):
+        self.c.open_wheel()
+        self.c.preview_solid(BLUE)
+        self.c.cancel_wheel()
+        self.assertEqual(self.last(), ((Mode.SOLID, RED, 50), True))
+
+    def test_brightness_is_instant(self):
+        self.c.set_brightness(80)
+        self.assertEqual(self.last(), ((Mode.SOLID, RED, 80), False))
+
+
+if __name__ == "__main__":
+    unittest.main()
