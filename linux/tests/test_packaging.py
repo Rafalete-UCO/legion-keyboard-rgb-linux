@@ -19,6 +19,12 @@ class UserServiceTest(unittest.TestCase):
         unit.read_string(read("legion-kbd-rgb.service"))
         self.assertIn("WAYLAND_DISPLAY", unit["Unit"].get("ConditionEnvironment", ""))
 
+    def test_does_not_restart_when_the_daemon_reports_a_configuration_error(self):
+        unit = configparser.ConfigParser(strict=False, interpolation=None)
+        unit.optionxform = str
+        unit.read_string(read("legion-kbd-rgb.service"))
+        self.assertIn("78", unit["Service"].get("RestartPreventExitStatus", "").split())
+
 
 class DesktopEntryTest(unittest.TestCase):
     def test_is_hidden_from_menus(self):
