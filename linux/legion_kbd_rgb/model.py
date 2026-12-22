@@ -138,7 +138,8 @@ class Controller:
         self.apply(Mode.AURORA)
 
     def set_solid(self, rgb):
-        self.settings.solid = tuple(rgb)
+        """A color chosen by hand: Solid with `rgb`, no longer following the wallpaper."""
+        self.settings.solid, self.settings.following = tuple(rgb), False
         self.apply(Mode.SOLID)
 
     def follow_wallpaper(self, role=None):
