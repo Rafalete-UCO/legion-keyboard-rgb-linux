@@ -51,7 +51,7 @@ def draw_sun(p, center, color):
         p.drawLine(center + ray * 4.6, center + ray * 6.4)
 
 
-def draw_saturation_icon(p, center, color):
+def draw_wallpaper_saturation_icon(p, center, color):
     """A ring, half filled: from white to the color."""
     draw_dot(p, center, 5.5, Qt.BrushStyle.NoBrush, QPen(color, 1.3))
     p.setPen(Qt.PenStyle.NoPen)
@@ -85,26 +85,25 @@ def draw_marker(p, center, radius, brush, ring, shadow_radius=None):
     draw_dot(p, center, radius, brush, ring)
 
 
-def _draw_brightness_frame(p, bar, percent, sun_gap, right, text_font, text_color, radius, track, border,
-                           icon=draw_sun):
-    """The parts both brightness controls share: icon (the sun), track and the "NN%" ending at x=`right`."""
+def _draw_percent_frame(p, bar, percent, icon_gap, right, text_font, text_color, radius, track, border, icon):
+    """The parts the percent meter and sliders share: icon, track and the "NN%" ending at x=`right`."""
     mid = bar.center().y()
-    icon(p, QPointF(bar.x() - sun_gap, mid), white(150))
+    icon(p, QPointF(bar.x() - icon_gap, mid), white(150))
     draw_box(p, bar, radius, track, border)
     value = f"{percent}%"
     draw_text(p, right - text_width(text_font, value), mid, value, text_font, text_color)
 
 
-def draw_brightness_meter(p, bar, length, percent, *, sun_gap, right, text_font, text_color, radius, track, fill):
+def draw_brightness_meter(p, bar, length, percent, *, icon_gap, right, text_font, text_color, radius, track, fill):
     """Read-only brightness: the level is a filled bar `length` pixels long."""
-    _draw_brightness_frame(p, bar, percent, sun_gap, right, text_font, text_color, radius, track, None)
+    _draw_percent_frame(p, bar, percent, icon_gap, right, text_font, text_color, radius, track, None, draw_sun)
     draw_box(p, QRectF(bar.x(), bar.y(), length, bar.height()), radius, fill, None)
 
 
-def draw_brightness_slider(p, bar, length, percent, *, sun_gap, right, text_font, text_color, radius, track, border,
-                           icon=draw_sun):
-    """Draggable brightness, or anything in percent drawn like it with another `icon`:
-    a handle sits `length` pixels along the track."""
-    _draw_brightness_frame(p, bar, percent, sun_gap, right, text_font, text_color, radius, track, border, icon)
+def draw_percent_slider(p, bar, length, percent, *, icon, icon_gap, right, text_font, text_color, radius, track,
+                        border):
+    """A draggable percent, such as the brightness with `icon` draw_sun: a handle sits `length` pixels along
+    the track."""
+    _draw_percent_frame(p, bar, percent, icon_gap, right, text_font, text_color, radius, track, border, icon)
     draw_marker(p, QPointF(bar.x() + length, bar.center().y()), 9, QColor(236, 238, 242),
                 QPen(QColor(150, 154, 164), 1.5))

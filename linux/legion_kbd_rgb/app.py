@@ -35,8 +35,8 @@ class Daemon(QObject):
         self.tray = Tray(controller, self)
         self.osd = Osd(self, self.worker.phase)
         self.picker = Picker(controller.preview_solid, controller.preview_brightness,
-                             controller.accept_wheel, controller.cancel_wheel, self,
-                             on_saturate=controller.preview_wallpaper_saturation)
+                             controller.preview_wallpaper_saturation, controller.accept_wheel, controller.cancel_wheel,
+                             self)
         controller.view = Display(self.osd, self.picker, self.tray, self.worker, controller.tick, self)
         self.socket = ControlSocket(socket_path, controller,
                                     lambda: QTimer.singleShot(0, QApplication.quit), self)
