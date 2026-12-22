@@ -57,8 +57,15 @@ class AfterStopTests(unittest.TestCase):
     def test_a_missing_keyboard_is_reported_not_raised(self):
         lamp = FakeLamp(FileNotFoundError("no ITE LampArray keyboard found"))
         with self.assertLogs("legion_kbd_rgb.session_end", "WARNING") as logs:
-            after_stop(stopped("exited", "255"), lamp)
+            after_stop(stopped("exited", "255"), lamp, shutting_down=lambda: False)
         self.assertIn("no ITE LampArray keyboard found", logs.output[-1])
+
+    def test_a_refused_hand_back_during_shutdown_is_left_to_the_shutdown_unit(self):
+        lamp = FakeLamp(ConnectionResetError(104, "Connection reset by peer"))
+        with self.assertLogs("legion_kbd_rgb.session_end", "INFO") as logs:
+            after_stop(stopped("exited", "255"), lamp, shutting_down=lambda: True)
+        self.assertEqual([r.levelname for r in logs.records], ["INFO"])
+        self.assertIn("shutdown unit", logs.output[0])
 
     def test_outside_systemd_it_hands_back_unconditionally(self):
         lamp = FakeLamp()
