@@ -27,6 +27,16 @@ class AuroraPhaseTests(unittest.TestCase):
         before = phase.advance(8)
         self.assertEqual(phase.advance(2), before)
 
+    def test_turns_on_from_a_hue_it_is_set_to(self):
+        clock = FakeClock()
+        phase = AuroraPhase(clock)
+        clock.now += 3
+        phase.start_at(200.0)
+        self.assertEqual(phase.advance(8), 200.0)
+        clock.now += 2
+        self.assertEqual(phase.advance(8), 290.0)
+
+
 
 if __name__ == "__main__":
     unittest.main()

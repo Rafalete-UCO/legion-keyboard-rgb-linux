@@ -117,8 +117,10 @@ class Controller:
     """Turns hotkey press/release into mode changes and adjustments.
 
     Tap: next mode. Hold: open the color wheel in Solid, step the speed in Aurora.
-    `view` receives render(settings), show_mode(settings), show_adjust(settings),
+    `view` receives render(settings, transition=), show_mode(settings), show_adjust(settings),
     show_brightness(settings), open_picker(settings, swatches) and set_ticking(bool); while ticking, tick() must be called about every 30 ms.
+    render's `transition` tells a change of the keyboard's color, which moves there gradually,
+    from restoring it or a preview, shown at once (see Transition in GLOSSARY.md).
     `scheme_source` is a scheme source (see scheme.py), or None when there is none.
     """
 
@@ -134,11 +136,11 @@ class Controller:
         self._last_next = float("-inf")
         self._before_wheel = None
 
-    def apply(self, mode=None, show=True):
+    def apply(self, mode=None, *, show=True, transition):
         if mode is not None:
             self.settings.mode = Mode(mode)
             self._before_wheel = None  # the mode changed some other way: nothing to cancel back to
-        self.view.render(self.settings)
+        self.view.render(self.settings, transition=transition)
         if show:
             self.view.show_mode(self.settings)
         self.store.save(self.settings)
@@ -146,11 +148,11 @@ class Controller:
     def preview_solid(self, rgb):
         """Show a color on the keyboard without saving it yet."""
         self.settings.mode, self.settings.solid = Mode.SOLID, tuple(rgb)
-        self.view.render(self.settings)
+        self.view.render(self.settings, transition=False)
 
     def preview_brightness(self, percent):
         self.settings.brightness = clamp_brightness(percent)
-        self.view.render(self.settings)
+        self.view.render(self.settings, transition=False)
 
     def set_brightness(self, percent):
         self.preview_brightness(percent)
@@ -163,12 +165,12 @@ class Controller:
     def set_cycle(self, seconds):
         """Set the Aurora speed and switch to Aurora."""
         self.settings.cycle = clamp_cycle(seconds)
-        self.apply(Mode.AURORA)
+        self.apply(Mode.AURORA, transition=True)
 
     def set_solid(self, rgb):
         """A color chosen by hand: Solid with `rgb`, no longer following the wallpaper."""
         self.settings.solid, self.settings.following = tuple(rgb), False
-        self.apply(Mode.SOLID)
+        self.apply(Mode.SOLID, transition=True)
 
     def follow_wallpaper(self, role=None):
         """Switch to Solid following the wallpaper, with `role` or the last one chosen.
@@ -179,7 +181,7 @@ class Controller:
             raise NoWallpaperScheme
         s = self.settings
         s.following, s.role, s.solid = True, role, color
-        self.apply(Mode.SOLID)
+        self.apply(Mode.SOLID, transition=True)
 
     def scheme_changed(self):
         """The wallpaper scheme may have changed: while following, take the new color
@@ -190,14 +192,14 @@ class Controller:
         if self._before_wheel is not None or not self._take_wallpaper_color():
             return
         if s.mode == Mode.SOLID:
-            self.view.render(s)
+            self.view.render(s, transition=True)
         self.store.save(s)
 
     def start(self):
         """Show the saved settings without the OSD. While following, take the wallpaper's
         current color first: it may have changed while the daemon was not running."""
         self._take_wallpaper_color()
-        self.apply(show=False)
+        self.apply(show=False, transition=False)
 
     def _take_wallpaper_color(self):
         """While following, set solid to the followed role's color. Returns whether it changed."""
@@ -257,7 +259,7 @@ class Controller:
         s = self.settings
         s.mode, s.solid, s.brightness, s.following, s.role = self._before_wheel
         self._before_wheel = None
-        self.view.render(s)
+        self.view.render(s, transition=True)
         self.scheme_changed()  # ignored while the wheel was open
 
     def next(self):
@@ -270,7 +272,7 @@ class Controller:
             self._advance()
 
     def _advance(self):
-        self.apply((self.settings.mode + 1) % 3)
+        self.apply((self.settings.mode + 1) % 3, transition=True)
 
     def press(self):
         if self._pressed_at is not None:
@@ -288,7 +290,7 @@ class Controller:
         self.view.set_ticking(False)
         if self.adjusting:
             self.adjusting = False
-            self.apply()
+            self.apply(transition=True)
         else:
             self._advance()
 
@@ -315,5 +317,5 @@ class Controller:
             return
         self._last_step = now
         s.cycle = MAX_CYCLE if s.cycle <= MIN_CYCLE else s.cycle - 1
-        self.view.render(s)
+        self.view.render(s, transition=False)
         self.view.show_adjust(s)

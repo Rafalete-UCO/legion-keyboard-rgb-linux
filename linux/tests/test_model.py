@@ -9,7 +9,7 @@ class View:
         self.ticking = False
         self.opened = 0
 
-    def render(self, s): pass
+    def render(self, s, *, transition): pass
     def show_mode(self, s): pass
     def show_adjust(self, s): pass
     def show_brightness(self, s): pass
@@ -113,7 +113,7 @@ class ControllerTest(unittest.TestCase):
         c.open_wheel()
         c.next()
         self.assertEqual(self.s.mode, Mode.AURORA)  # SOLID -> AURORA
-        c.apply(Mode.OFF)
+        c.apply(Mode.OFF, transition=True)
         c.cancel_wheel()  # a stale cancel must not bring the old look back
         self.assertEqual(self.s.mode, Mode.OFF)
 

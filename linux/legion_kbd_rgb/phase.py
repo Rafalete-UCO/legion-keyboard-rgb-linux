@@ -21,3 +21,9 @@ class AuroraPhase:
             self._hue = advance_hue(self._hue, now - self._last, cycle)
             self._last = now
             return self._hue
+
+    def start_at(self, hue):
+        """Go on turning from `hue` (degrees) from now on."""
+        with self._lock:
+            self._hue = hue % 360
+            self._last = self._clock()

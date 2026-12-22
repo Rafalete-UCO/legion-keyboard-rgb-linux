@@ -35,7 +35,7 @@ def build_menu(controller, follow):
     mode_actions = {}
     for mode, label in MODE_LABELS.items():
         action = QAction(label, menu, checkable=True)
-        action.triggered.connect(lambda _=False, m=mode: controller.apply(m))
+        action.triggered.connect(lambda _=False, m=mode: controller.apply(m, transition=True))
         menu.addAction(action)
         mode_actions[mode] = action
     wallpaper = menu.addMenu("Follow wallpaper")
