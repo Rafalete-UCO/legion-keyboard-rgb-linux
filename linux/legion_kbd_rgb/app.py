@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QApplication
 from . import __version__
 from .control_socket import ControlSocket
 from .display import Display
-from .hyprland import GlobalShortcut
+from .hyprland import ShortcutKeeper
 from .model import MODE_LABELS, Controller
 from .osd import Osd
 from .picker import Picker
@@ -36,28 +36,12 @@ class Daemon(QObject):
         self.socket = ControlSocket(socket_path, controller,
                                     lambda: QTimer.singleShot(0, QApplication.quit), self)
         self._resume = ResumeWatcher(self.worker.reapply, self)
-        self._register_hotkey()
+        self.hotkey = ShortcutKeeper(controller.press, controller.release, parent=self)
+        self.hotkey.start()
 
         self.worker.start()
         controller.apply(show=False)
         log.info("Started %s (mode %s)", __version__, MODE_LABELS[controller.settings.mode])
-
-    def _register_hotkey(self):
-        try:
-            self._hotkey = GlobalShortcut(self.controller.press, self.controller.release)
-        except OSError as e:
-            log.warning("No hold-to-adjust hotkey (%s); bind a key to `legion-kbd-rgb next` instead", e)
-            return
-        self._hotkey_notifier = QSocketNotifier(self._hotkey.fileno(), QSocketNotifier.Type.Read, self)
-        self._hotkey_notifier.activated.connect(self._on_hotkey)
-
-    def _on_hotkey(self, *_):
-        try:
-            self._hotkey.dispatch()
-        except OSError as e:
-            log.warning("Hotkey connection lost: %s", e)
-            self._hotkey_notifier.setEnabled(False)
-            self._hotkey.close()
 
 
 def _quit_on_signals(app):
@@ -83,6 +67,7 @@ def run(socket_path):
     daemon = Daemon(socket_path)
     code = app.exec()
     log.info("Exiting")
+    daemon.hotkey.stop()
     daemon.socket.close()
     daemon.worker.stop()
     return code
