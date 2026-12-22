@@ -145,12 +145,35 @@ class Controller:
         """Switch to Solid following the wallpaper, with `role` or the last one chosen.
         Raises NoWallpaperScheme, changing nothing, when there is no wallpaper scheme."""
         role = role or self.settings.role
-        scheme = self.scheme.colors() if self.scheme is not None else None
+        scheme = self._scheme_colors()
         if scheme is None:
             raise NoWallpaperScheme
         s = self.settings
         s.following, s.role, s.solid = True, role, wallpaper_color(scheme[role])
         self.apply(Mode.SOLID)
+
+    def scheme_changed(self):
+        """The wallpaper scheme may have changed: while following, take the new color
+        without the OSD. Outside Solid the mode stays; the color waits for the next Solid.
+        With no scheme, the last good color stays and following goes on.
+        Ignored while the color wheel is open, so its preview stays."""
+        s = self.settings
+        if not s.following or self._before_wheel is not None:
+            return
+        scheme = self._scheme_colors()
+        if scheme is None:
+            log.warning("No wallpaper scheme found; keeping the last color")
+            return
+        color = wallpaper_color(scheme[s.role])
+        if color == s.solid:  # the watcher also fires for other files and repeated rewrites
+            return
+        s.solid = color
+        if s.mode == Mode.SOLID:
+            self.view.render(s)
+        self.store.save(s)
+
+    def _scheme_colors(self):
+        return self.scheme.colors() if self.scheme is not None else None
 
     def open_wheel(self):
         """Remember the current look, preview the solid color and open the color wheel."""
