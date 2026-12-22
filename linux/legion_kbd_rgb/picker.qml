@@ -15,7 +15,10 @@ Window {
                                | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
     LayerShell.Window.exclusionZone: -1
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityExclusive
-    LayerShell.Window.wantsToBeOnActiveScreen: true
+    // Newer layer-shell-qt only (Debian 13 has 6.3.4 without them): set if present.
+    Component.onCompleted: {
+        try { LayerShell.Window.wantsToBeOnActiveScreen = true } catch (e) {}
+    }
     MouseArea { anchors.fill: parent; onPressed: wheel.accept() }
     // Size: SIZE in picker.py.
     Wheel { id: wheel; objectName: "wheel"; width: 320; height: 464; anchors.centerIn: parent; focus: true }
