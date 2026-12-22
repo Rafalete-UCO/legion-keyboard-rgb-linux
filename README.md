@@ -210,9 +210,12 @@ sudo ln -s /usr/lib/legion-kbd-rgb/legion-kbd-rgb /usr/bin/legion-kbd-rgb
 sudo install -Dm644 legion-kbd-rgb.service /usr/lib/systemd/user/legion-kbd-rgb.service
 sudo install -Dm644 legion-kbd-rgb.desktop /usr/share/applications/legion-kbd-rgb.desktop
 sudo install -Dm644 legion_kbd_rgb/icon.png /usr/share/icons/hicolor/64x64/apps/legion-kbd-rgb.png
+sudo gtk-update-icon-cache -f /usr/share/icons/hicolor
 sudo install -Dm644 legion-kbd-rgb-firmware.socket legion-kbd-rgb-firmware@.service legion-kbd-rgb-firmware-shutdown.service /usr/lib/systemd/system/
 sudo install -Dm644 70-legion-kbd-rgb.rules /usr/lib/udev/rules.d/70-legion-kbd-rgb.rules
 ```
+
+The icon cache update matters: without it GNOME showed a generic gear icon and the name `legion-kbd-rgb` for the app until the cache was rebuilt (the Arch package and the rpm/deb packaging do this for you). If `gtk-update-icon-cache` is not installed, skip it and log out and in.
 
 Then follow [step 2](#2-enable-it). The user service starts only in a Wayland graphical session. If you enable it from SSH or a text console it does nothing and starts at your next graphical login. Then bind a shortcut: step 3 for Hyprland, or [the section above](#other-desktops-bind-a-shortcut-to-next) for other desktops.
 
