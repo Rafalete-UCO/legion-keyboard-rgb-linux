@@ -1,6 +1,6 @@
 # LegionKbdRgb for Linux
 
-Keyboard backlight control for Lenovo Legion laptops on **CachyOS / Arch Linux with Hyprland**: one hotkey, an on-screen display, a color wheel and a tray icon. No kernel module and no Lenovo software.
+Keyboard backlight control for Lenovo Legion laptops on **CachyOS / Arch Linux with Hyprland**, with a reduced experience on Plasma, GNOME and COSMIC ([compatibility](#compatibility)): one hotkey, an on-screen display, a color wheel and a tray icon. No kernel module and no Lenovo software.
 
 <p align="center"><img src="docs/linux/wheel-typed.png" alt="Color wheel with the code FF8800 typed in" width="300"></p>
 
@@ -23,7 +23,7 @@ A short press cycles **Off → Solid → Aurora → Off**.
 
 ### Hold in Solid: choose a color
 
-Hold the hotkey for about 0.4 s in Solid mode and a color wheel opens. It stays open when you let go, and the keyboard follows your choice live.
+Holding only works where the hotkey is the Hyprland global shortcut, and the panel shows its "Hold" hints only while that shortcut is registered. On other desktops, open the wheel from the tray menu or with `legion-kbd-rgb pick`. Hold the hotkey for about 0.4 s in Solid mode and a color wheel opens. It stays open when you let go, and the keyboard follows your choice live.
 
 | Pick with the mouse | Type a code | The color applies when complete |
 |:---:|:---:|:---:|
@@ -63,7 +63,7 @@ Brightness goes from 10 % to 100 % and applies to both Solid and Aurora. Change 
 
 <p align="center"><img src="docs/linux/tray-menu.png" alt="Tray menu" width="202"></p>
 
-Left-click selects the next mode. The menu selects a mode, changes the brightness, opens the color wheel or restores the default color. Its look depends on your desktop.
+Left-click selects the next mode. (With the AppIndicator extension on GNOME, a left-click opens the menu instead: that is how the extension works.) The menu selects a mode, changes the brightness, opens the color wheel or restores the default color. Its look depends on your desktop.
 
 The mode, color, speed and brightness are saved on every change and restored at login.
 
@@ -75,23 +75,35 @@ The mode, color, speed and brightness are saved on every change and restored at 
 | ❔ Untested | Other ITE keyboards with a HID LampArray interface. They need changes to the udev rule, and possibly to the firmware helper. |
 | ❌ Not supported | Older 4-zone Legion keyboards. Use [L5P-Keyboard-RGB](https://github.com/4JX/L5P-Keyboard-RGB) or [LegionAura](https://github.com/Nivedck/LegionAura). |
 
-Check yours with `lsusb -d 048d:`.
+Check yours with `lsusb -d 048d:` (`lsusb` is in the `usbutils` package, which a minimal install may lack).
 
-| Desktop | Panel and wheel | Tap | Hold |
-|---|:---:|:---:|:---:|
-| Hyprland (tested with 0.57) | ✅ | ✅ | ✅ |
-| KDE Plasma, Sway (untested) | Should work (layer-shell) | Bind `legion-kbd-rgb next` | ❌ Use the tray or `legion-kbd-rgb pick` |
-| GNOME (untested) | ❌ No layer-shell | Bind `legion-kbd-rgb next` | ❌ Use the command line |
+Only Wayland sessions are supported. The service does not start under X11.
+
+| Desktop | Panel | Color wheel | Tray | Tap | Hold |
+|---|:---:|:---:|:---:|---|:---:|
+| Hyprland (0.57, Arch) | ✅ Layer | ✅ Layer | ✅ | ✅ Built in: Ctrl+Alt+B | ✅ |
+| KDE Plasma (6.8 on Arch, 6.3 on Debian 13) | ✅ Layer | ✅ Layer | ✅ | [Bind a shortcut](#other-desktops-bind-a-shortcut-to-next) | ❌ Use the tray or `legion-kbd-rgb pick` |
+| GNOME (Fedora 45, Ubuntu 26.04) | ❌ Never shown, because without layer-shell it would steal the keyboard focus | ✅ Normal window with focus | Needs the AppIndicator extension; left-click opens the menu | [Bind a shortcut](#other-desktops-bind-a-shortcut-to-next) | ❌ Use the tray or `legion-kbd-rgb pick` |
+| COSMIC (Fedora 45) | ✅ Layer | ✅ Layer | ✅ | [Bind a shortcut](#other-desktops-bind-a-shortcut-to-next) | ❌ Use the tray or `legion-kbd-rgb pick` |
+| Sway, X11 | Not supported | | | | |
+
+"Layer" means a layer-shell surface above other windows, without taking focus. On GNOME there is no visual feedback when you change mode except the keyboard itself.
+
+On Debian 13 the layer-shell-qt version is old (6.3.4). It works, but without two optional behaviors of newer versions: the panel is not activated on show and may not follow the active monitor.
 
 ## Installation
 
 ### 1. Build and install the package
+
+On Arch and CachyOS:
 
 ```sh
 git clone https://github.com/Rafalete-UCO/utils-legion-keyboard-rgb.git
 cd utils-legion-keyboard-rgb/linux
 makepkg -si
 ```
+
+For other distributions, see [Installation outside Arch](#installation-outside-arch) and then come back to step 2.
 
 ### 2. Enable it
 
@@ -121,6 +133,24 @@ bindel = CTRL ALT, Up, exec, legion-kbd-rgb brightness +10
 bindel = CTRL ALT, Down, exec, legion-kbd-rgb brightness -10
 ```
 
+### Other desktops: bind a shortcut to `next`
+
+Outside Hyprland, bind any key you like to the command `legion-kbd-rgb next`. Each press switches to the next mode. Holding the key does not repeat it: `next` commands that arrive less than 0.3 s apart are ignored.
+
+**KDE Plasma:** *System Settings → Keyboard → Shortcuts → Add New → Command or Script*. Enter `legion-kbd-rgb next` and press the key combination.
+
+**GNOME:** *Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts → +*, or from a terminal (this replaces any other custom shortcuts, so merge the list if you have some):
+
+```sh
+P=/org/gnome/settings-daemon/plugins/media-keys
+gsettings set org.gnome.settings-daemon.plugins.media-keys custom-keybindings "['$P/custom-keybindings/legion-kbd-rgb/']"
+gsettings set org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:$P/custom-keybindings/legion-kbd-rgb/ name 'Legion keyboard backlight'
+gsettings set org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:$P/custom-keybindings/legion-kbd-rgb/ command 'legion-kbd-rgb next'
+gsettings set org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:$P/custom-keybindings/legion-kbd-rgb/ binding '<Ctrl><Alt>b'
+```
+
+**COSMIC:** *Settings → Keyboard → Keyboard shortcuts → Custom*, add a shortcut with the command `legion-kbd-rgb next`. COSMIC stores them in `~/.config/cosmic/com.system76.CosmicSettings.Shortcuts/v1/custom`.
+
 ### Update
 
 ```sh
@@ -141,6 +171,37 @@ sudo pacman -R legion-kbd-rgb
 
 Stopping the service hands the keyboard back to its firmware. Remove the hotkeys from your Hyprland configuration too.
 
+## Installation outside Arch
+
+There is no `.rpm` or `.deb` package yet. Install the dependencies, copy the files and enable the services by hand. The tests have been run on Fedora 45 (GNOME and COSMIC), Ubuntu 26.04 (GNOME) and Debian 13 (Plasma).
+
+### Dependencies
+
+| Distribution | Packages |
+|---|---|
+| Fedora | `python3-pyside6 layer-shell-qt google-noto-sans-fonts usbutils` |
+| Ubuntu, Debian | `python3-pyside6.qtcore python3-pyside6.qtgui python3-pyside6.qtwidgets python3-pyside6.qtqml python3-pyside6.qtquick python3-pyside6.qtdbus python3-pyside6.qtnetwork layer-shell-qt qml6-module-org-kde-layershell qml6-module-qtquick qt6-wayland fonts-noto-core usbutils` |
+
+On Debian and Ubuntu the layer-shell QML module is a separate package, `qml6-module-org-kde-layershell`. Without it the daemon exits with a message in the journal that names it. You also need `git` to clone the repository.
+
+### Install
+
+From the `linux/` directory of the checkout:
+
+```sh
+sudo install -d /usr/lib/legion-kbd-rgb/legion_kbd_rgb
+sudo install -m755 legion-kbd-rgb /usr/lib/legion-kbd-rgb/
+sudo install -m644 legion_kbd_rgb/*.{py,qml,png} /usr/lib/legion-kbd-rgb/legion_kbd_rgb/
+sudo ln -s /usr/lib/legion-kbd-rgb/legion-kbd-rgb /usr/bin/legion-kbd-rgb
+sudo install -Dm644 legion-kbd-rgb.service /usr/lib/systemd/user/legion-kbd-rgb.service
+sudo install -Dm644 legion-kbd-rgb.desktop /usr/share/applications/legion-kbd-rgb.desktop
+sudo install -Dm644 legion_kbd_rgb/icon.png /usr/share/icons/hicolor/64x64/apps/legion-kbd-rgb.png
+sudo install -Dm644 legion-kbd-rgb-firmware.socket legion-kbd-rgb-firmware@.service /usr/lib/systemd/system/
+sudo install -Dm644 70-legion-kbd-rgb.rules /usr/lib/udev/rules.d/70-legion-kbd-rgb.rules
+```
+
+Then follow [step 2](#2-enable-it). The user service starts only in a Wayland graphical session. If you enable it from SSH or a text console it does nothing and starts at your next graphical login. Then bind a shortcut: step 3 for Hyprland, or [the section above](#other-desktops-bind-a-shortcut-to-next) for other desktops.
+
 ## Command line
 
 ```text
@@ -160,6 +221,8 @@ Quote colors in the shell: `legion-kbd-rgb solid '#FF8800'`.
 
 - **The panel appears but the keyboard keeps its own colors.** The firmware has not been switched to app colors. Check that `systemctl is-active legion-kbd-rgb-firmware.socket` prints `active`, then change the mode once.
 - **Fn+Space brought back a factory effect.** Change the mode with Ctrl+Alt+B to take the keyboard back.
+- **The daemon exits because of the layer-shell QML module.** On Debian and Ubuntu install `qml6-module-org-kde-layershell`. The journal says so.
+- **The keyboard is not accessible (permission denied on hidraw).** Reload the rules and replug or trigger the device: `sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=hidraw --action=add`. The rule grants access to interface 01 only, to the user at the seat.
 - **The hotkey does nothing.** `hyprctl globalshortcuts` should list `legion-kbd-rgb:toggle`. If it does not, check `systemctl --user status legion-kbd-rgb`.
 - **The keyboard shows a factory effect before login.** This is expected: the service starts with your graphical session.
 - **Logs:**
@@ -183,7 +246,7 @@ flowchart LR
 - **Colors** go to a standard HID LampArray collection (usage page `0x59`) through `hidraw`: report 6 turns autonomous mode off and report 5 sets the color. Aurora sends about 30 updates per second. Static modes are re-applied every 5 seconds. Brightness is applied by scaling the color, because this controller has a single intensity level.
 - **The firmware switch.** The 15AHP11 firmware accepts those reports without error but keeps showing its own profile until it receives Lenovo Spectrum operation `0xAA`: `07 AA C0 03 00`, in a report of exactly 960 bytes. Value `01` gives control back. This was [first reported for the Legion Pro 7 16IAX10H](https://github.com/LenovoLegionToolkit-Team/LenovoLegionToolkit/issues/555). The daemon sends it at startup, after resume, on reconnection and on mode changes.
 - **Permissions.** That switch goes to an interface that is also a keyboard, so it stays closed to normal users. A socket-activated root helper can send only those two fixed reports, and only to `048D:C615`. Any local program can ask it to switch between the two modes, and nothing else. The udev rule opens just the lighting interface, to the user at the seat.
-- **The hotkey** uses Hyprland's global shortcuts protocol, because plain `release` binds do not fire when Ctrl or Alt is let go before B.
+- **The hotkey** uses Hyprland's global shortcuts protocol, because plain `release` binds do not fire when Ctrl or Alt is let go before B. If Hyprland is slow to answer at login, the daemon retries registering it with growing waits, and registers it again if the connection is lost.
 
 > [!WARNING]
 > **Do not experiment with report sizes.** During development, a LampArray report padded beyond its declared length put the controller into *ITE Upgrade Mode* (`048d:89db`), with no lighting control. A full power-off brought it back: charger unplugged, power button held for 30 seconds. The released code only sends reports of the declared size.
