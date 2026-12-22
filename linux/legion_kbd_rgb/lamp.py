@@ -52,22 +52,32 @@ def set_firmware_mode(mode, path=FIRMWARE_SOCKET):
         raise OSError(reply or "no reply from the firmware mode helper")
 
 
-def find_lamp_array(sysfs=Path("/sys/class/hidraw")):
-    """Path of the keyboard's LampArray hidraw node, preferring a verified controller from
-    controllers.SUPPORTED_CONTROLLERS. A node that does not declare SENT_REPORTS at exactly those
-    sizes is skipped."""
-    best = None
+SYSFS = Path("/sys/class/hidraw")
+
+
+def hid_nodes(sysfs=SYSFS):
+    """(node, uevent fields, vendor, product, descriptor) of each hidraw node, in name order,
+    skipping one that is unplugged while scanning or has no USB IDs."""
     for node in sorted(sysfs.glob("hidraw*")):
         try:
             uevent = (node / "device/uevent").read_text()
             descriptor = (node / "device/report_descriptor").read_bytes()
         except OSError:
-            continue  # unplugged while scanning
-        hid_id = next((l[7:] for l in uevent.splitlines() if l.startswith("HID_ID=")), "")
+            continue
+        fields = dict(line.split("=", 1) for line in uevent.splitlines() if "=" in line)
         try:
-            _, vendor, product = (int(x, 16) for x in hid_id.split(":"))
+            _, vendor, product = (int(x, 16) for x in fields.get("HID_ID", "").split(":"))
         except ValueError:
             continue
+        yield node, fields, vendor, product, descriptor
+
+
+def find_lamp_array(sysfs=SYSFS):
+    """Path of the keyboard's LampArray hidraw node, preferring a verified controller from
+    controllers.SUPPORTED_CONTROLLERS. A node that does not declare SENT_REPORTS at exactly those
+    sizes is skipped."""
+    best = None
+    for node, _, vendor, product, descriptor in hid_nodes(sysfs):
         if vendor != VENDOR or not descriptor.startswith(LAMP_ARRAY_PREFIX):
             continue
         if not _declares_sent_reports(f"/dev/{node.name}", descriptor):
