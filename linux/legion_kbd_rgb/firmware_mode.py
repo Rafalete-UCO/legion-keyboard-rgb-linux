@@ -6,6 +6,9 @@ to USB interface 00, which is also a keyboard interface, so users get no access 
 systemd starts this script as root for each connection to legion-kbd-rgb-firmware.socket, and it
 can only send these two fixed reports.
 
+At shutdown no new unit may start, so legion-kbd-rgb-firmware-shutdown.service, started at boot,
+runs `firmware_mode.py hand-back` as its ExecStop once every user session has stopped.
+
 Standalone on purpose: it runs as root with `python3 -I` and imports nothing from the package.
 """
 import fcntl
@@ -20,44 +23,78 @@ COLLECTION = bytes.fromhex("0689ff0907a10185070901150026ff00750896bf03b100c0")
 # this controller into its firmware upgrade mode, so never send any other size.
 REPORT_LEN = 960
 MODES = {"app": 0, "firmware": 1}
+# The same controller's LampArray interface (01): Usage Page 0x59, Usage 1, Collection(Application).
+LAMP_ARRAY_PREFIX = bytes.fromhex("05590901a101")
+AUTONOMOUS_ON = bytes([6, 1])  # LampArrayControl, exactly 2 bytes
+SYSFS = Path("/sys/class/hidraw")
 
 
-def find_device(sysfs=Path("/sys/class/hidraw")):
-    for node in sorted(sysfs.glob("hidraw*")):
+def _find(matches, what, sysfs=None):
+    for node in sorted((sysfs or SYSFS).glob("hidraw*")):
         try:
             uevent = (node / "device/uevent").read_text()
             descriptor = (node / "device/report_descriptor").read_bytes()
         except OSError:
             continue
-        if HID_ID in uevent.splitlines() and COLLECTION in descriptor:
+        if HID_ID in uevent.splitlines() and matches(descriptor):
             return f"/dev/{node.name}"
-    raise FileNotFoundError("no supported keyboard controller")
+    raise FileNotFoundError(f"no supported keyboard {what}")
+
+
+def find_device(sysfs=None):
+    return _find(lambda d: COLLECTION in d, "controller", sysfs)
+
+
+def find_lamp_array(sysfs=None):
+    return _find(lambda d: d.startswith(LAMP_ARRAY_PREFIX), "LampArray interface", sysfs)
 
 
 def report(mode):
     return bytes([0x07, 0xAA, 0xC0, 0x03, MODES[mode]]).ljust(REPORT_LEN, b"\0")
 
 
-def send(mode):
-    data = report(mode)
-    fd = os.open(find_device(), os.O_RDWR | os.O_CLOEXEC)
+def _set_feature(path, data):
+    fd = os.open(path, os.O_RDWR | os.O_CLOEXEC)
     try:
         fcntl.ioctl(fd, (3 << 30) | (len(data) << 16) | (ord("H") << 8) | 0x06, data)  # HIDIOCSFEATURE
     finally:
         os.close(fd)
 
 
-def main():
+def send(mode):
+    _set_feature(find_device(), report(mode))
+
+
+def hand_back():
+    """Give the keyboard to its firmware as the daemon does when it stops: LampArray autonomous
+    mode, then the firmware profile. Both are tried; returns the errors."""
+    errors = []
+    for step in (lambda: _set_feature(find_lamp_array(), AUTONOMOUS_ON), lambda: send("firmware")):
+        try:
+            step()
+        except OSError as e:
+            errors.append(e)
+    return errors
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv == ["hand-back"]:
+        errors = hand_back()
+        for e in errors:
+            print(f"Could not return the keyboard to the firmware: {e}", file=sys.stderr, flush=True)
+        return 1 if errors else 0
     mode = sys.stdin.readline(32).strip()
     if mode not in MODES:
         print("error: expected app or firmware", flush=True)
-        return
+        return 0
     try:
         send(mode)
         print("ok", flush=True)
     except OSError as e:
         print(f"error: {e}", flush=True)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
