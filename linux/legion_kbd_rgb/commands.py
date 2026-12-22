@@ -108,6 +108,15 @@ def parse(line):
     return Action(name)
 
 
+def _print_or_set_percent(current, change, set_it):
+    """Answer `current` as "NN%" when `change` is None; else call set_it with `change`, (relative, percent),
+    applied to it."""
+    if change is None:
+        return f"{current}%"
+    relative, percent = change
+    set_it((current if relative else 0) + percent)
+
+
 def run(action, controller, quit=lambda: None):
     """Run an action on the controller. Returns a reply to print, or None."""
     c, s, arg = controller, controller.settings, action.arg
@@ -133,15 +142,9 @@ def run(action, controller, quit=lambda: None):
             else:
                 c.set_cycle(arg)
         case "brightness":
-            if arg is None:
-                return f"{s.brightness}%"
-            relative, percent = arg
-            c.set_brightness((s.brightness if relative else 0) + percent)
+            return _print_or_set_percent(s.brightness, arg, c.set_brightness)
         case "wallpaper":
-            if arg.change is None:
-                return f"{s.wallpaper_saturation}%"
-            relative, percent = arg.change
-            c.set_wallpaper_saturation((s.wallpaper_saturation if relative else 0) + percent)
+            return _print_or_set_percent(s.wallpaper_saturation, arg.change, c.set_wallpaper_saturation)
         case "status":
             following = f" wallpaper={s.role}" if s.following else ""
             return f"{s.mode.name.lower()} color={hex_of(s.solid)} cycle={s.cycle}s brightness={s.brightness}%{following}"

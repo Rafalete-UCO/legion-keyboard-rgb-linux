@@ -12,15 +12,18 @@ from .model import (BRIGHTNESS_STEP, DEFAULT_SOLID, MAX_BRIGHTNESS, MAX_WALLPAPE
                     MIN_WALLPAPER_SATURATION, Role, clamp_brightness, clamp_wallpaper_saturation, hex_of, hsv,
                     hue_sat_of, parse_hex)
 from .qml_load import load_window
-from .draw import (add_hue_stops, draw_box, draw_brightness_slider, draw_dot, draw_marker, draw_panel_background,
-                   draw_saturation_icon, draw_text, font, text_width, white)
+from .draw import (add_hue_stops, draw_box, draw_dot, draw_marker, draw_panel_background, draw_percent_slider, draw_sun,
+                   draw_text, draw_wallpaper_saturation_icon, font, text_width, white)
 
 SIZE = (320, 508)  # without a wallpaper scheme; with one, the panel is GROWTH taller
 CENTER, WHEEL_R = QPointF(160, 174), 124
 SLIDER = QRectF(56, 323, 166, 10)  # brightness
 SWATCH_Y, SWATCH_R, SWATCH_X, SWATCH_GAP = 410, 11, 168, 36  # one swatch for each role of the wallpaper scheme
-SATURATION_SLIDER = QRectF(56, 440, 166, 10)  # wallpaper saturation, only with a wallpaper scheme
+WALLPAPER_SATURATION_SLIDER = QRectF(56, 440, 166, 10)  # only with a wallpaper scheme
+# Room for the wallpaper saturation slider's row: the 30 px from SWATCH_Y down to the slider, and 4 px more
+# before the hints.
 GROWTH = 34
+HINT_YS = (55, 32)  # how far above the panel's lower edge the two hints sit, so GROWTH moves them down
 
 
 def color_at(x, y):
@@ -53,12 +56,11 @@ def _percent_at(slider, x, low, high):
 
 
 def brightness_at(x):
-    return clamp_brightness(_percent_at(SLIDER, x, MIN_BRIGHTNESS, MAX_BRIGHTNESS))
+    return _percent_at(SLIDER, x, MIN_BRIGHTNESS, MAX_BRIGHTNESS)
 
 
 def wallpaper_saturation_at(x):
-    return clamp_wallpaper_saturation(_percent_at(SATURATION_SLIDER, x, MIN_WALLPAPER_SATURATION,
-                                                  MAX_WALLPAPER_SATURATION))
+    return _percent_at(WALLPAPER_SATURATION_SLIDER, x, MIN_WALLPAPER_SATURATION, MAX_WALLPAPER_SATURATION)
 
 
 def panel_height(swatches):
@@ -114,13 +116,13 @@ def draw_wheel_panel(p, rgb, digits=None, brightness=MAX_BRIGHTNESS, swatches=No
     draw_marker(p, at, 11, color, QPen(white(255), 3), shadow_radius=12)
     draw_dot(p, at, 13, Qt.BrushStyle.NoBrush, QPen(QColor(0, 0, 0, 120), 1))
 
+    small = font(13)
+    slider_style = dict(icon_gap=22, right=282, text_font=small, text_color=white(200), radius=5, border=white(60))
     track = QLinearGradient(SLIDER.topLeft(), SLIDER.topRight())
     track.setColorAt(0, QColor(*(c // 10 for c in rgb)))
     track.setColorAt(1, color)
-    draw_brightness_slider(p, SLIDER,
-                           (brightness - MIN_BRIGHTNESS) / (MAX_BRIGHTNESS - MIN_BRIGHTNESS) * SLIDER.width(), brightness,
-                           sun_gap=22, right=282, text_font=font(13), text_color=white(200), radius=5,
-                           track=track, border=white(60))
+    draw_percent_slider(p, SLIDER, (brightness - MIN_BRIGHTNESS) / (MAX_BRIGHTNESS - MIN_BRIGHTNESS) * SLIDER.width(),
+                        brightness, icon=draw_sun, track=track, **slider_style)
 
     typing = digits is not None
     mono = font(14, mono=True)
@@ -133,7 +135,6 @@ def draw_wheel_panel(p, rgb, digits=None, brightness=MAX_BRIGHTNESS, swatches=No
         caret = x + 20 + text_width(mono, text)
         p.setPen(QPen(white(230), 1.5))
         p.drawLine(QPointF(caret, 363), QPointF(caret, 379))
-    small = font(13)
     if swatches is None:
         hint = "No wallpaper scheme found"
         draw_text(p, (SIZE[0] - text_width(small, hint)) / 2, SWATCH_Y, hint, small, white(90))
@@ -143,21 +144,20 @@ def draw_wheel_panel(p, rgb, digits=None, brightness=MAX_BRIGHTNESS, swatches=No
         for each, center in zip(Role, swatch_centers()):
             draw_dot(p, center, SWATCH_R, QColor(*swatches[each]), QPen(white(255 if each == role else 60),
                                                                          3 if each == role else 1))
-        track = QLinearGradient(SATURATION_SLIDER.topLeft(), SATURATION_SLIDER.topRight())
+        bar = WALLPAPER_SATURATION_SLIDER
+        track = QLinearGradient(bar.topLeft(), bar.topRight())
         track.setColorAt(0, white(255))
         track.setColorAt(1, QColor(*(hues or swatches)[role or Role.PRIMARY]))
-        draw_brightness_slider(p, SATURATION_SLIDER, wallpaper_saturation / MAX_WALLPAPER_SATURATION
-                               * SATURATION_SLIDER.width(), wallpaper_saturation, sun_gap=22, right=282,
-                               text_font=small, text_color=white(200), radius=5, track=track, border=white(60),
-                               icon=draw_saturation_icon)
-    for y, hint in ((height - 55, "Use the wheel or type a code"), (height - 32, "Enter to keep  ·  Esc to cancel")):
-        draw_text(p, (SIZE[0] - text_width(small, hint)) / 2, y, hint, small, white(150))
+        draw_percent_slider(p, bar, wallpaper_saturation / MAX_WALLPAPER_SATURATION * bar.width(),
+                            wallpaper_saturation, icon=draw_wallpaper_saturation_icon, track=track, **slider_style)
+    for above, hint in zip(HINT_YS, ("Use the wheel or type a code", "Enter to keep  ·  Esc to cancel")):
+        draw_text(p, (SIZE[0] - text_width(small, hint)) / 2, height - above, hint, small, white(150))
 
 
 class Wheel(QQuickPaintedItem):
     picked = Signal(object)
     dimmed = Signal(int)
-    saturated = Signal(int)  # the wallpaper saturation slider moved
+    wallpaper_saturation_changed = Signal(int)  # its slider moved
     accepted = Signal()
     cancelled = Signal()
     rgb = DEFAULT_SOLID
@@ -213,9 +213,9 @@ class Wheel(QQuickPaintedItem):
         self.show_brightness(clamp_brightness(percent))
         self.dimmed.emit(self.brightness)
 
-    def _saturate(self, percent):
+    def _move_wallpaper_saturation(self, percent):
         self.show_wallpaper_saturation(clamp_wallpaper_saturation(percent))
-        self.saturated.emit(self.wallpaper_saturation)
+        self.wallpaper_saturation_changed.emit(self.wallpaper_saturation)
 
     def mousePressEvent(self, event):
         offset = event.position() - CENTER
@@ -228,8 +228,8 @@ class Wheel(QQuickPaintedItem):
             self._drag = self._pick
         elif SLIDER.adjusted(-12, -8, 12, 8).contains(event.position()):
             self._drag = lambda position: self._dim(brightness_at(position.x()))
-        elif self.swatches and SATURATION_SLIDER.adjusted(-12, -8, 12, 8).contains(event.position()):
-            self._drag = lambda position: self._saturate(wallpaper_saturation_at(position.x()))
+        elif self.swatches and WALLPAPER_SATURATION_SLIDER.adjusted(-12, -8, 12, 8).contains(event.position()):
+            self._drag = lambda position: self._move_wallpaper_saturation(wallpaper_saturation_at(position.x()))
         self.mouseMoveEvent(event)
         event.accept()  # clicks on the panel but off the wheel must not close it
 
@@ -287,12 +287,13 @@ class Wheel(QQuickPaintedItem):
 
 
 class Picker(QObject):
-    """on_pick(rgb), on_dim(percent) and on_saturate(wallpaper saturation, role of the chosen swatch or None) run
+    """on_pick(rgb), on_dim(percent) and on_wallpaper_saturation(percent, role of the chosen swatch or None) run
     live; on_accept(rgb, percent, role, wallpaper saturation) once on Enter, with the role of the chosen wallpaper
     swatch or None; on_cancel() once on Esc."""
 
-    def __init__(self, on_pick, on_dim, on_accept, on_cancel, parent=None, *, on_saturate):
+    def __init__(self, on_pick, on_dim, on_wallpaper_saturation, on_accept, on_cancel, parent=None):
         super().__init__(parent)
+        self._on_pick = on_pick
         self._on_accept = on_accept
         self._on_cancel = on_cancel
         qmlRegisterType(Wheel, "LegionKbdRgb", 1, 0, "Wheel")
@@ -301,7 +302,8 @@ class Picker(QObject):
         self._wheel = self._window.findChild(Wheel, "wheel")
         self._wheel.picked.connect(on_pick)
         self._wheel.dimmed.connect(on_dim)
-        self._wheel.saturated.connect(lambda percent: on_saturate(percent, self._wheel.role))
+        self._wheel.wallpaper_saturation_changed.connect(lambda percent: on_wallpaper_saturation(percent,
+                                                                                                 self._wheel.role))
         self._wheel.accepted.connect(self._accept)
         self._wheel.cancelled.connect(self._cancel)
 
@@ -313,6 +315,14 @@ class Picker(QObject):
 
     def show_swatches(self, swatches):
         self._wheel.show_swatches(swatches)
+
+    def show_wallpaper_saturation(self, percent, swatches):
+        """The wallpaper saturation changed some other way: move the slider and the swatches to it;
+        a chosen swatch takes its new color, also on the keyboard."""
+        self._wheel.show_wallpaper_saturation(percent)
+        self._wheel.show_swatches(swatches)
+        if self._wheel.role is not None:
+            self._on_pick(self._wheel.rgb)
 
     def open(self, rgb, brightness, swatches=None, role=None, wallpaper_saturation=MAX_WALLPAPER_SATURATION,
              hues=None):

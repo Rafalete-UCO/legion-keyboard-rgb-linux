@@ -116,13 +116,17 @@ class WheelView(SwatchView):
 
     def __init__(self):
         super().__init__()
-        self.transitions = []
+        self.transitions, self.sliders = [], []
 
     def render(self, s, *, transition):
         super().render(s, transition=transition)
         self.transitions.append(transition)
 
     def show_swatches(self, swatches):
+        self.swatches.append(swatches)
+
+    def show_wallpaper_saturation(self, s, swatches):
+        self.sliders.append(s.wallpaper_saturation)
         self.swatches.append(swatches)
 
 
@@ -187,6 +191,22 @@ class WallpaperSaturationWheelTest(unittest.TestCase):
         self.assertEqual(self.view.rendered[-1], (Mode.SOLID, (0, 255, 0), 50))
         self.assertEqual(self.run_line("wallpaper saturation"), "100%")
         self.assertEqual(self.store.saved.wallpaper_saturation, 100)
+
+    def test_the_command_moves_the_open_wheels_slider_and_swatches_and_saves_it(self):
+        self.c.open_wheel()
+        self.run_line("wallpaper saturation 50")
+        self.assertEqual(self.view.sliders, [50])
+        self.assertEqual(self.view.swatches[-1][Role.SECONDARY], PALE_GREEN)
+        self.assertEqual(self.store.saved.wallpaper_saturation, 50)
+
+    def test_esc_keeps_the_value_the_command_set(self):
+        self.run_line("solid wallpaper secondary")
+        self.c.open_wheel()
+        self.run_line("wallpaper saturation 50")
+        self.c.cancel_wheel()
+        self.assertEqual(self.run_line("wallpaper saturation"), "50%")
+        self.assertEqual(self.view.rendered[-1], (Mode.SOLID, PALE_GREEN, 50))
+        self.assertEqual(self.store.saved.wallpaper_saturation, 50)
 
     def test_the_wheel_opens_with_the_pure_hue_of_each_role_for_the_track(self):
         self.run_line("wallpaper saturation 0")

@@ -34,5 +34,8 @@ class Display:
     def show_swatches(self, swatches):
         self.picker.show_swatches(swatches)
 
+    def show_wallpaper_saturation(self, s, swatches):
+        self.picker.show_wallpaper_saturation(s.wallpaper_saturation, swatches)
+
     def set_ticking(self, on):
         self._ticker.start() if on else self._ticker.stop()

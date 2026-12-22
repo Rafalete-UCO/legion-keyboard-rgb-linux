@@ -3,7 +3,7 @@ import colorsys
 import enum
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, fields, replace
 
 log = logging.getLogger(__name__)
 
@@ -67,12 +67,16 @@ def parse_hex(text):
     return tuple(bytes.fromhex(digits))
 
 
+def _clamp(value, low, high):
+    return max(low, min(high, int(value)))
+
+
 def clamp_brightness(percent):
-    return max(MIN_BRIGHTNESS, min(MAX_BRIGHTNESS, int(percent)))
+    return _clamp(percent, MIN_BRIGHTNESS, MAX_BRIGHTNESS)
 
 
 def clamp_wallpaper_saturation(percent):
-    return max(MIN_WALLPAPER_SATURATION, min(MAX_WALLPAPER_SATURATION, int(percent)))
+    return _clamp(percent, MIN_WALLPAPER_SATURATION, MAX_WALLPAPER_SATURATION)
 
 
 def dim(rgb, brightness):
@@ -88,7 +92,7 @@ def wallpaper_color(rgb, saturation=MAX_WALLPAPER_SATURATION):
 
 
 def clamp_cycle(seconds):
-    return max(MIN_CYCLE, min(MAX_CYCLE, int(seconds)))
+    return _clamp(seconds, MIN_CYCLE, MAX_CYCLE)
 
 
 @dataclass
@@ -125,7 +129,8 @@ class Controller:
 
     Tap: next mode. Hold: open the color wheel in Solid, step the speed in Aurora.
     `view` receives render(settings, transition=), show_mode(settings), show_adjust(settings),
-    show_brightness(settings), open_picker(settings, swatches, hues), show_swatches(swatches) and set_ticking(bool);
+    show_brightness(settings), open_picker(settings, swatches, hues), show_swatches(swatches),
+    show_wallpaper_saturation(settings, swatches) and set_ticking(bool);
     while ticking, tick() must be called about every 30 ms. `swatches` are {role: keyboard color} of the wallpaper
     scheme at the wallpaper saturation and `hues` the same at 100 %, or None without a scheme.
     render's `transition` tells a change of the keyboard's color, which moves there gradually,
@@ -179,10 +184,14 @@ class Controller:
 
     def set_wallpaper_saturation(self, percent):
         """While Solid follows the wallpaper, move to the role at the new saturation without the OSD.
-        Otherwise only save it, for the next time Solid follows the wallpaper."""
+        Otherwise only save it, for the next time Solid follows the wallpaper.
+        While the color wheel is open, its slider and swatches move to it instead."""
         s = self.settings
         s.wallpaper_saturation = clamp_wallpaper_saturation(percent)
-        if self._before_wheel is None and self._take_wallpaper_color() and s.mode == Mode.SOLID:
+        if self._before_wheel is not None:  # Esc must keep it too
+            self._before_wheel.wallpaper_saturation = s.wallpaper_saturation
+            self.view.show_wallpaper_saturation(s, self._swatches())
+        elif self._take_wallpaper_color() and s.mode == Mode.SOLID:
             self.view.render(s, transition=True)
         self.store.save(s)
 
@@ -257,7 +266,7 @@ class Controller:
         """Remember the current look, preview the solid color and open the color wheel."""
         s = self.settings
         if self._before_wheel is None:  # already open: keep the look from before the first open
-            self._before_wheel = (s.mode, s.solid, s.brightness, s.following, s.role, s.wallpaper_saturation)
+            self._before_wheel = replace(s)
         self.preview_solid(s.solid)
         self.view.open_picker(s, self._swatches(), self._swatches(MAX_WALLPAPER_SATURATION))
 
@@ -283,12 +292,14 @@ class Controller:
         self.set_solid(rgb)
 
     def cancel_wheel(self):
-        """Put back the mode, color, brightness, wallpaper following and wallpaper saturation the wheel was opened
-        with; saves nothing, unless the wallpaper scheme changed meanwhile: then its new color is taken now."""
+        """Put back the settings the wheel was opened with (mode, color, brightness, wallpaper following and
+        wallpaper saturation); saves nothing, unless the wallpaper scheme changed meanwhile: then its new color is
+        taken now."""
         if self._before_wheel is None:
             return
         s = self.settings
-        s.mode, s.solid, s.brightness, s.following, s.role, s.wallpaper_saturation = self._before_wheel
+        for field in fields(s):  # in place: others hold on to self.settings
+            setattr(s, field.name, getattr(self._before_wheel, field.name))
         self._before_wheel = None
         self.view.render(s, transition=True)
         self.scheme_changed()  # ignored while the wheel was open
