@@ -1,3 +1,4 @@
+import io
 import tempfile
 import unittest
 from pathlib import Path
@@ -50,9 +51,21 @@ class ShutdownHandBackTest(unittest.TestCase):
                     mock.patch.object(firmware_mode.os, "close"), \
                     mock.patch.object(firmware_mode.fcntl, "ioctl",
                                       side_effect=lambda fd, req, data: writes.append((fd, bytes(data)))), \
-                    mock.patch("sys.stderr"):
+                    mock.patch("sys.stdout", new_callable=io.StringIO) as out, \
+                    mock.patch("sys.stderr", new_callable=io.StringIO) as err:
                 status = firmware_mode.main(["hand-back"])
+        self.out, self.err = out.getvalue(), err.getvalue()
         return status, writes
+
+    def test_success_leaves_one_line_for_the_journal(self):
+        self.run_hand_back()
+        self.assertEqual(self.out.splitlines(), ["Keyboard handed back to the firmware"])
+        self.assertEqual(self.err, "")
+
+    def test_failure_leaves_a_line_for_the_journal_too(self):
+        self.run_hand_back(lamp_array=False)
+        self.assertEqual(self.out, "")
+        self.assertIn("Could not return the keyboard to the firmware", self.err)
 
     def test_turns_lamp_array_autonomous_on_then_switches_to_the_firmware_profile(self):
         status, writes = self.run_hand_back()

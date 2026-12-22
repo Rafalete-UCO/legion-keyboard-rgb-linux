@@ -1,7 +1,7 @@
 """Loading a QML window with a single, actionable error when it fails."""
 from pathlib import Path
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QUrl, qInstallMessageHandler
 
 
 class QmlLoadError(RuntimeError):
@@ -20,7 +20,12 @@ def load_window(engine, qml_name, what):
     errors = []
     engine.setOutputWarningsToStandardError(False)  # the one error below carries them; Qt would print them again
     engine.warnings.connect(lambda ws: errors.extend(w.toString() for w in ws))
-    engine.load(QUrl.fromLocalFile(str(Path(__file__).with_name(qml_name))))
+    # QQmlApplicationEngine also qWarns "failed to load component" itself; the one error below says it all.
+    previous = qInstallMessageHandler(lambda kind, context, message: None)
+    try:
+        engine.load(QUrl.fromLocalFile(str(Path(__file__).parent / qml_name)))
+    finally:
+        qInstallMessageHandler(previous)
     if not engine.rootObjects():
         raise QmlLoadError(failure_message(what, errors))
     return engine.rootObjects()[0]

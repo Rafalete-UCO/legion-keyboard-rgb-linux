@@ -83,6 +83,8 @@ def main(argv=None):
         errors = hand_back()
         for e in errors:
             print(f"Could not return the keyboard to the firmware: {e}", file=sys.stderr, flush=True)
+        if not errors:
+            print("Keyboard handed back to the firmware", flush=True)
         return 1 if errors else 0
     mode = sys.stdin.readline(32).strip()
     if mode not in MODES:

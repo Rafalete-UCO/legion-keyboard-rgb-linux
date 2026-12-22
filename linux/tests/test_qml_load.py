@@ -23,6 +23,46 @@ class LoadFailureTest(unittest.TestCase):
             load_window(engine, "osd.qml", "the OSD window")
         engine.setOutputWarningsToStandardError.assert_called_once_with(False)
 
+    def test_qt_messages_during_a_failed_load_do_not_reach_the_process_handler(self):
+        import os, tempfile
+        from pathlib import Path
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtCore import qInstallMessageHandler
+        from PySide6.QtGui import QGuiApplication
+        from PySide6.QtQml import QQmlApplicationEngine
+        from legion_kbd_rgb.qml_load import QmlLoadError, load_window
+        app = QGuiApplication.instance() or QGuiApplication([])
+        seen = []
+        previous = qInstallMessageHandler(lambda kind, ctx, msg: seen.append(msg))
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                qml = Path(d) / "bad.qml"
+                qml.write_text("import QtQuick\nimport org.nonexistent.mod\nItem {}\n")
+                with self.assertRaises(QmlLoadError):
+                    load_window(QQmlApplicationEngine(), str(qml), "w")
+            self.assertEqual(seen, [])
+            QGuiApplication.instance()  # keep app alive
+        finally:
+            qInstallMessageHandler(previous)
+
+    def test_a_missing_module_leaves_stderr_free_of_qt_messages(self):
+        import subprocess, sys, tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            qml = Path(d) / "bad.qml"
+            qml.write_text("import QtQuick\nimport org.nonexistent.mod\nItem {}\n")
+            code = ("from PySide6.QtGui import QGuiApplication\n"
+                    "from PySide6.QtQml import QQmlApplicationEngine\n"
+                    "from legion_kbd_rgb.qml_load import QmlLoadError, load_window\n"
+                    "app = QGuiApplication([])\n"
+                    f"try: load_window(QQmlApplicationEngine(), {str(qml)!r}, 'w')\n"
+                    "except QmlLoadError: print('raised')\n")
+            r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                               env={**__import__("os").environ, "QT_QPA_PLATFORM": "offscreen"},
+                               cwd=Path(__file__).parent.parent)
+        self.assertIn("raised", r.stdout)
+        self.assertEqual(r.stderr, "")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,6 @@
 """Lighting adapter: a thread that owns the keyboard, so a slow or missing device never blocks the UI."""
 import logging
+import subprocess
 import threading
 from dataclasses import replace
 
@@ -11,8 +12,21 @@ from .model import Mode, Settings
 log = logging.getLogger(__name__)
 
 
+def system_is_stopping(run=subprocess.run):
+    """True while the system manager is going down for reboot or poweroff.
+
+    `systemctl is-system-running` prints "stopping" for exactly that, whoever started it, and works
+    from a user service; /run/systemd/shutdown only exists for scheduled shutdowns."""
+    try:
+        out = run(["systemctl", "is-system-running"], capture_output=True, text=True, timeout=2).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return out.strip() == "stopping"
+
+
 class LightingWorker:
-    def __init__(self, lamp=None, phase=None):
+    def __init__(self, lamp=None, phase=None, shutting_down=system_is_stopping):
+        self._shutting_down = shutting_down
         self._lamp = lamp or Lamp()
         self.phase = phase or AuroraPhase()
         self._cond = threading.Condition()
@@ -74,5 +88,9 @@ class LightingWorker:
         try:
             self._lamp.release_to_firmware()
         except OSError as e:
-            log.warning("Could not hand the keyboard back to the firmware: %s", e)
+            if self._shutting_down():
+                # The firmware socket is already closed; legion-kbd-rgb-firmware-shutdown.service does it.
+                log.info("System is shutting down: the shutdown unit will hand the keyboard back (%s)", e)
+            else:
+                log.warning("Could not hand the keyboard back to the firmware: %s", e)
         self._lamp.close()
