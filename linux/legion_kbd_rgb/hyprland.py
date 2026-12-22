@@ -7,8 +7,9 @@ import logging
 import os
 import socket
 import struct
+import threading
 
-from PySide6.QtCore import QObject, QSocketNotifier, QTimer
+from PySide6.QtCore import QObject, QSocketNotifier, Qt, QTimer, Signal
 
 log = logging.getLogger(__name__)
 
@@ -107,8 +108,12 @@ class GlobalShortcut:
 class ShortcutKeeper(QObject):
     """Keeps the shortcut registered: retries with growing waits, re-registers after a lost connection.
 
+    Each attempt connects on a short-lived thread, so a stalled compositor never blocks the GUI.
+    An outage is logged once as a warning; the retries that follow only at debug level.
     `registered` tells whether the shortcut is live now; `on_change(registered)` fires when it flips.
     """
+
+    _attempted = Signal(object, object)  # GlobalShortcut or None, OSError or None
 
     def __init__(self, on_press, on_release, on_change=None, parent=None, *,
                  path=None, timeout=2, backoff=(1, 2, 4, 8, 16, 30)):
@@ -117,16 +122,21 @@ class ShortcutKeeper(QObject):
         self._on_change = on_change
         self._path, self._timeout, self._backoff = path, timeout, backoff
         self._failures = 0
+        self._warned = False  # the current outage is already in the journal
+        self._stopped = self._connecting = False
         self._shortcut = self._notifier = None
         self.registered = False
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self._attempt)
+        self._attempted.connect(self._on_attempted, Qt.ConnectionType.QueuedConnection)
 
     def start(self):
+        self._stopped = False
         self._attempt()
 
     def stop(self):
+        self._stopped = True
         self._timer.stop()
         self._drop()
 
@@ -146,23 +156,47 @@ class ShortcutKeeper(QObject):
             self._shortcut = None
         self._set_registered(False)
 
+    def _outage(self, message, *args):
+        log.log(logging.DEBUG if self._warned else logging.WARNING, message, *args)
+        self._warned = True
+
     def _retry_later(self):
         wait = self._backoff[min(self._failures, len(self._backoff) - 1)]
         self._failures += 1
         self._timer.start(round(wait * 1000))
 
     def _attempt(self):
-        try:
-            self._shortcut = GlobalShortcut(*self._args, path=self._path, timeout=self._timeout)
-        except ProtocolMissing as e:
-            log.warning("No hold-to-adjust hotkey (%s); bind a key to `legion-kbd-rgb next` instead", e)
+        if self._connecting or self._shortcut:
             return
+        self._connecting = True
+        threading.Thread(target=self._connect, name="hotkey-connect", daemon=True).start()
+
+    def _connect(self):
+        try:
+            shortcut = GlobalShortcut(*self._args, path=self._path, timeout=self._timeout)
         except OSError as e:
-            log.warning("Hotkey not registered (%s); retrying", e)
+            self._attempted.emit(None, e)
+        else:
+            self._attempted.emit(shortcut, None)
+
+    def _on_attempted(self, shortcut, error):
+        self._connecting = False
+        if self._stopped:
+            if shortcut:
+                shortcut.close()
+            return
+        if isinstance(error, ProtocolMissing):
+            log.warning("No hold-to-adjust hotkey (%s); bind a key to `legion-kbd-rgb next` instead", error)
+            return
+        if error:
+            self._outage("Hotkey not registered (%s); retrying", error)
             self._retry_later()
             return
-        self._failures = 0
-        self._notifier = QSocketNotifier(self._shortcut.fileno(), QSocketNotifier.Type.Read, self)
+        if self._warned:
+            log.info("Hotkey registered again")
+        self._failures, self._warned = 0, False
+        self._shortcut = shortcut
+        self._notifier = QSocketNotifier(shortcut.fileno(), QSocketNotifier.Type.Read, self)
         self._notifier.activated.connect(self._on_readable)
         self._set_registered(True)
 
@@ -170,6 +204,6 @@ class ShortcutKeeper(QObject):
         try:
             self._shortcut.dispatch()
         except OSError as e:
-            log.warning("Hotkey connection lost (%s); registering again", e)
+            self._outage("Hotkey connection lost (%s); registering again", e)
             self._drop()
             self._retry_later()
