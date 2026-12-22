@@ -5,6 +5,8 @@ import sys
 
 from . import commands
 
+EX_CONFIG = 78  # the unit's RestartPreventExitStatus: a missing package will not fix itself by restarting
+
 USAGE = """\
 usage: legion-kbd-rgb COMMAND
 
@@ -54,7 +56,12 @@ def main():
         import logging
         logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
         from .app import run
-        return run(socket_path())
+        from .qml_load import QmlLoadError
+        try:
+            return run(socket_path())
+        except QmlLoadError as e:
+            logging.error("%s", e)
+            return EX_CONFIG
     if args == ["hand-back"]:
         import logging
         logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")

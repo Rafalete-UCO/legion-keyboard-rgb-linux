@@ -4,6 +4,10 @@ from pathlib import Path
 from PySide6.QtCore import QUrl
 
 
+class QmlLoadError(RuntimeError):
+    """A QML window could not be created; the message says what to do about it."""
+
+
 def failure_message(what, errors):
     text = "\n".join(errors)
     if "org.kde.layershell" in text and "not installed" in text:
@@ -17,5 +21,5 @@ def load_window(engine, qml_name, what):
     engine.warnings.connect(lambda ws: errors.extend(w.toString() for w in ws))
     engine.load(QUrl.fromLocalFile(str(Path(__file__).with_name(qml_name))))
     if not engine.rootObjects():
-        raise RuntimeError(failure_message(what, errors))
+        raise QmlLoadError(failure_message(what, errors))
     return engine.rootObjects()[0]
