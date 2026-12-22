@@ -1,5 +1,6 @@
 [Unit]
 Description=Legion keyboard firmware lighting mode switch
+Before=systemd-user-sessions.service
 CollectMode=inactive-or-failed
 
 [Service]

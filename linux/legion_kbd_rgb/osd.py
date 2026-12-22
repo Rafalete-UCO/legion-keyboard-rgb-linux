@@ -1,14 +1,16 @@
 """On-screen display: a click-through layer-shell panel near the bottom of the active monitor."""
+import logging
 import time
-from pathlib import Path
 
-from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, QUrl
+from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtQml import QQmlApplicationEngine, qmlRegisterType
 from PySide6.QtQuick import QQuickPaintedItem
 
 from .draw import (draw_box, draw_dot, draw_marker, draw_panel_background, draw_text, draw_brightness_meter, font,
                    hue_gradient, text_width, white)
+from .layershell import compositor_has_layer_shell
+from .qml_load import load_window
 from .phase import AuroraPhase
 from .model import DEFAULT_CYCLE, MAX_BRIGHTNESS, MODE_LABELS, MAX_CYCLE, MIN_CYCLE, Mode, hex_of, hue_sat_of
 
@@ -16,6 +18,8 @@ W, HEADER_H, CHIPS_H, HINT_H, PICKER_H, BOTTOM_PAD, PAD, RADIUS = 440, 42, 54, 3
 MAX_H = HEADER_H + CHIPS_H + HINT_H + PICKER_H + BOTTOM_PAD
 FADE_IN, FADE_OUT, VISIBLE, AFTER_PICK = 0.12, 0.45, 2.0, 3.2
 HOTKEY = "Ctrl+Alt+B"
+
+log = logging.getLogger(__name__)
 
 
 class PanelPainter:
@@ -132,16 +136,17 @@ class Panel(QQuickPaintedItem):
 
 
 class Osd(QObject):
-    def __init__(self, parent=None, phase=None):
+    def __init__(self, parent=None, phase=None, layer_shell=None):
         super().__init__(parent)
+        # Without layer-shell (GNOME) the panel would be a normal window that steals the keyboard focus: never show it.
+        self._shown = compositor_has_layer_shell() if layer_shell is None else layer_shell
+        if not self._shown:
+            log.warning("No layer-shell: the on-screen panel is disabled")
         self._phase = phase or AuroraPhase()
         qmlRegisterType(Panel, "LegionKbdRgb", 1, 0, "Panel")
         self._engine = QQmlApplicationEngine(self)
         # Not loadData(): it keeps the GIL while the QML thread needs it, and deadlocks.
-        self._engine.load(QUrl.fromLocalFile(str(Path(__file__).with_name("osd.qml"))))
-        if not self._engine.rootObjects():
-            raise RuntimeError("could not create the OSD window (is layer-shell-qt installed?)")
-        self._window = self._engine.rootObjects()[0]
+        self._window = load_window(self._engine, "osd.qml", "the OSD window")
         self._panel = self._window.findChild(Panel, "panel")
         self._shown_at = self._last_input = 0.0
         self._hold = VISIBLE
@@ -163,6 +168,8 @@ class Osd(QObject):
         self._window.setVisible(False)
 
     def _show(self, painter):
+        if not self._shown:
+            return
         self._panel.painter = painter
         self._last_input = time.monotonic()
         if not self._window.isVisible():

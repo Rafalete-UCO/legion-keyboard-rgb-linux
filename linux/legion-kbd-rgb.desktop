@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Legion keyboard backlight
+Comment=Keyboard backlight control for Lenovo Legion laptops
+Exec=/usr/bin/legion-kbd-rgb
+Icon=legion-kbd-rgb
+NoDisplay=true

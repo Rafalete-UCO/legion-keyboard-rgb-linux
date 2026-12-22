@@ -22,6 +22,8 @@ package() {
   install -d "$pkgdir/usr/bin"
   ln -s "/usr/lib/$pkgname/legion-kbd-rgb" "$pkgdir/usr/bin/legion-kbd-rgb"
   install -Dm644 -t "$pkgdir/usr/lib/systemd/user" legion-kbd-rgb.service
+  install -Dm644 -t "$pkgdir/usr/share/applications" legion-kbd-rgb.desktop
+  install -Dm644 legion_kbd_rgb/icon.png "$pkgdir/usr/share/icons/hicolor/64x64/apps/$pkgname.png"
   install -Dm644 -t "$pkgdir/usr/lib/systemd/system" legion-kbd-rgb-firmware.socket legion-kbd-rgb-firmware@.service
   install -Dm644 -t "$pkgdir/usr/lib/udev/rules.d" 70-legion-kbd-rgb.rules
   install -Dm644 ../LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"

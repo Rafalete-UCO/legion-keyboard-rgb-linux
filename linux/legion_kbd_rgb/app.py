@@ -15,6 +15,7 @@ from .hyprland import ShortcutKeeper
 from .model import MODE_LABELS, Controller
 from .osd import Osd
 from .picker import Picker
+from . import session_end
 from .store import FileSettingsStore, default_state_file
 from .suspend import ResumeWatcher
 from .tray import Tray
@@ -62,12 +63,15 @@ def run(socket_path):
     os.environ.setdefault("QT_QUICK_BACKEND", "software")
     app = QApplication(sys.argv[:1])
     app.setApplicationName("legion-kbd-rgb")
+    app.setDesktopFileName("legion-kbd-rgb")
     app.setQuitOnLastWindowClosed(False)
     keep = _quit_on_signals(app)  # noqa: F841 - keeps the sockets alive
     daemon = Daemon(socket_path)
+    session_end.install(daemon.worker)
     code = app.exec()
     log.info("Exiting")
     daemon.hotkey.stop()
     daemon.socket.close()
     daemon.worker.stop()
-    return code
+    logging.shutdown()
+    os._exit(code)  # see session_end.install
