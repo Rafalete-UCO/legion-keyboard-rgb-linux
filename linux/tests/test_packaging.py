@@ -76,6 +76,10 @@ class ShutdownHandBackUnitTest(unittest.TestCase):
         self.assertRegex(read("PKGBUILD"),
                          r'install -Dm644 -t "\$pkgdir/usr/lib/systemd/system"[^\n]*' + re.escape(SHUTDOWN_UNIT))
 
+    def test_readme_enables_it(self):
+        readme = (ROOT.parent / "README.md").read_text()
+        self.assertIn(f"sudo systemctl enable --now legion-kbd-rgb-firmware.socket {SHUTDOWN_UNIT}", readme)
+
 
 class DesktopEntryTest(unittest.TestCase):
     def test_is_hidden_from_menus(self):

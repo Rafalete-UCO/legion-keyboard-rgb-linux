@@ -117,7 +117,7 @@ For other distributions, see [Installation outside Arch](#installation-outside-a
 sudo udevadm control --reload
 sudo udevadm trigger --subsystem-match=hidraw --action=add
 sudo systemctl daemon-reload
-sudo systemctl enable --now legion-kbd-rgb-firmware.socket
+sudo systemctl enable --now legion-kbd-rgb-firmware.socket legion-kbd-rgb-firmware-shutdown.service
 systemctl --user enable --now legion-kbd-rgb
 ```
 
@@ -179,7 +179,7 @@ systemctl --user restart legion-kbd-rgb
 
 ```sh
 systemctl --user disable --now legion-kbd-rgb
-sudo systemctl disable --now legion-kbd-rgb-firmware.socket
+sudo systemctl disable --now legion-kbd-rgb-firmware.socket legion-kbd-rgb-firmware-shutdown.service
 sudo pacman -R legion-kbd-rgb
 ```
 
@@ -210,7 +210,7 @@ sudo ln -s /usr/lib/legion-kbd-rgb/legion-kbd-rgb /usr/bin/legion-kbd-rgb
 sudo install -Dm644 legion-kbd-rgb.service /usr/lib/systemd/user/legion-kbd-rgb.service
 sudo install -Dm644 legion-kbd-rgb.desktop /usr/share/applications/legion-kbd-rgb.desktop
 sudo install -Dm644 legion_kbd_rgb/icon.png /usr/share/icons/hicolor/64x64/apps/legion-kbd-rgb.png
-sudo install -Dm644 legion-kbd-rgb-firmware.socket legion-kbd-rgb-firmware@.service /usr/lib/systemd/system/
+sudo install -Dm644 legion-kbd-rgb-firmware.socket legion-kbd-rgb-firmware@.service legion-kbd-rgb-firmware-shutdown.service /usr/lib/systemd/system/
 sudo install -Dm644 70-legion-kbd-rgb.rules /usr/lib/udev/rules.d/70-legion-kbd-rgb.rules
 ```
 
@@ -263,7 +263,8 @@ flowchart LR
 - **The firmware switch.** The 15AHP11 firmware accepts those reports without error but keeps showing its own profile until it receives Lenovo Spectrum operation `0xAA`: `07 AA C0 03 00`, in a report of exactly 960 bytes. Value `01` gives control back. This was [first reported for the Legion Pro 7 16IAX10H](https://github.com/LenovoLegionToolkit-Team/LenovoLegionToolkit/issues/555). The daemon sends it at startup, after resume, on reconnection and on mode changes.
 - **Permissions.** That switch goes to an interface that is also a keyboard, so it stays closed to normal users. A socket-activated root helper can send only those two fixed reports, and only to `048D:C615`. Any local program can ask it to switch between the two modes, and nothing else. The udev rule opens just the lighting interface, to the user at the seat.
 - **The hotkey** uses Hyprland's global shortcuts protocol, because plain `release` binds do not fire when Ctrl or Alt is let go before B. If Hyprland is slow to answer at login, the daemon retries registering it with growing waits (up to every 30 s), without blocking the panel, and registers it again if the connection is lost. Each outage leaves a single warning in the journal.
-- **Handing the keyboard back.** On a normal stop the daemon gives the keyboard back to the firmware itself. When the compositor goes away first (logout, shutdown, a crash), Qt ends the daemon at once with exit status 255 and no cleanup. systemd counts that as a clean end, not a failure to restart, and runs `legion-kbd-rgb hand-back` after the daemon has stopped: it returns the keyboard to the firmware and logs "Returned the keyboard to the firmware because the Wayland session went away". The firmware helper stays available during shutdown for this.
+- **Handing the keyboard back.** On a normal stop the daemon gives the keyboard back to the firmware itself. When the compositor goes away first (logout, shutdown, a crash), Qt ends the daemon at once with exit status 255 and no cleanup. systemd counts that as a clean end, not a failure to restart, and runs `legion-kbd-rgb hand-back` after the daemon has stopped: it returns the keyboard to the firmware and logs "Returned the keyboard to the firmware because the Wayland session went away".
+- **At reboot and power-off** systemd starts no new units, so the socket's helper cannot run and the daemon may log "Could not hand the keyboard back to the firmware". Instead `legion-kbd-rgb-firmware-shutdown.service`, started at boot and doing nothing until then, stops after every user session and hands the keyboard back as it stops (LampArray autonomous mode, then the firmware profile). Stopping it by hand does the same.
 
 > [!WARNING]
 > **Do not experiment with report sizes.** During development, a LampArray report padded beyond its declared length put the controller into *ITE Upgrade Mode* (`048d:89db`), with no lighting control. A full power-off brought it back: charger unplugged, power button held for 30 seconds. The released code only sends reports of the declared size.
@@ -275,7 +276,7 @@ flowchart LR
 | Saved settings | `~/.local/state/legion-kbd-rgb/state.json` |
 | Program | `/usr/lib/legion-kbd-rgb/` |
 | User service | `legion-kbd-rgb.service` |
-| Firmware helper | `legion-kbd-rgb-firmware.socket` |
+| Firmware helper | `legion-kbd-rgb-firmware.socket`, `legion-kbd-rgb-firmware-shutdown.service` |
 | Device access | `/usr/lib/udev/rules.d/70-legion-kbd-rgb.rules` |
 
 ## Development
@@ -299,7 +300,7 @@ python -m unittest discover -s tests -t .     # tests, no hardware needed
 | `frame.py`, `phase.py` | Pure lighting math; the shared Aurora hue |
 | `worker.py`, `lamp.py` | Lighting thread and LampArray output |
 | `session_end.py` | `hand-back`: run by systemd after the daemon stops, returns the keyboard if the daemon could not |
-| `firmware_mode.py` | Privileged firmware helper |
+| `firmware_mode.py` | Privileged firmware helper, and `hand-back` for the shutdown unit |
 | `osd.py`, `osd.qml` | On-screen panel |
 | `layershell.py` | Asks the compositor whether it offers layer-shell; without it the panel is never shown |
 | `qml_load.py` | Loads a QML window, with one actionable error when a QML module is missing |
