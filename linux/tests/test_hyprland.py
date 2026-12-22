@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QApplication
 from legion_kbd_rgb.hyprland import ShortcutKeeper
 from tests.fake_compositor import FakeCompositor
 
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
 app = QApplication.instance() or QApplication([])
 
 

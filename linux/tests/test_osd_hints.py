@@ -18,7 +18,7 @@ def texts_drawn(painter):
 class HoldHintsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        os.environ["QT_QPA_PLATFORM"] = "offscreen"
         from PySide6.QtWidgets import QApplication
         cls.app = QApplication.instance() or QApplication([])
 

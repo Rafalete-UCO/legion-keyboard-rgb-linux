@@ -33,6 +33,12 @@ class UserServiceTest(unittest.TestCase):
         unit.read_string(read("legion-kbd-rgb.service"))
         self.assertIn("WAYLAND_DISPLAY", unit["Unit"].get("ConditionEnvironment", ""))
 
+    def test_does_not_restart_when_the_daemon_reports_a_configuration_error(self):
+        unit = configparser.ConfigParser(strict=False, interpolation=None)
+        unit.optionxform = str
+        unit.read_string(read("legion-kbd-rgb.service"))
+        self.assertIn("78", unit["Service"].get("RestartPreventExitStatus", "").split())
+
 
 class ShutdownHandBackUnitTest(unittest.TestCase):
     """At reboot no new unit may start (the socket's helper instances fail), so a unit started
@@ -95,6 +101,14 @@ class DesktopEntryTest(unittest.TestCase):
     def test_app_declares_the_desktop_file_name(self):
         self.assertIn('setDesktopFileName("legion-kbd-rgb")', read("legion_kbd_rgb/app.py"))
         self.assertEqual(DESKTOP, "legion-kbd-rgb.desktop")
+
+class PortalRegistrationTest(unittest.TestCase):
+    def test_qt_is_told_not_to_register_with_the_portal_before_the_app_exists(self):
+        # The app uses no portal feature, and under systemd the portal already knows the connection's app ID,
+        # so Qt's own registration only logs "Connection already associated with an application ID".
+        source = read("legion_kbd_rgb/app.py")
+        flag = source.index('os.environ.setdefault("QT_NO_XDG_DESKTOP_PORTAL", "1")')
+        self.assertLess(flag, source.index("QApplication(sys.argv"))
 
 
 if __name__ == "__main__":

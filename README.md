@@ -149,7 +149,7 @@ bindel = CTRL ALT, Down, exec, legion-kbd-rgb brightness -10
 
 ### Other desktops: bind a shortcut to `next`
 
-Outside Hyprland, bind any key you like to the command `legion-kbd-rgb next`. Each press switches to the next mode. Holding the key does not repeat it: `next` commands that arrive less than 0.3 s apart are ignored.
+Outside Hyprland, bind any key you like to the command `legion-kbd-rgb next`. Each press switches to the next mode. Holding the key does not repeat it: `next` commands that arrive less than 0.8 s apart are ignored.
 
 **KDE Plasma:** *System Settings → Keyboard → Shortcuts → Add New → Command or Script*. Enter `legion-kbd-rgb next` and press the key combination.
 
