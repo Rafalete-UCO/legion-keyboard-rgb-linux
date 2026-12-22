@@ -162,12 +162,12 @@ class TransitionTests(unittest.TestCase):
         self.w.apply(Settings(Mode.SOLID, solid=RED))
         self.assertTrue(wait_for_color(self.lamp, RED))
 
-    def apply(self, settings, transition=False):
-        """Apply and wait until the worker has drawn frames with it."""
+    def apply(self, settings, transition=False, frames=2):
+        """Apply and wait until the worker has drawn `frames` frames with it."""
         drawn = len(self.lamp.colors)
         self.w.apply(settings, transition=transition)
         for _ in range(300):
-            if len(self.lamp.colors) >= drawn + 2:
+            if len(self.lamp.colors) >= drawn + frames:
                 return
             threading.Event().wait(0.01)
         self.fail("no frames drawn")
@@ -213,6 +213,40 @@ class TransitionTests(unittest.TestCase):
         drawn = len(self.lamp.colors)
         threading.Event().wait(0.3)
         self.assertEqual(len(self.lamp.colors), drawn)
+
+    def test_off_fades_the_color_to_black(self):
+        self.apply(Settings(Mode.OFF, solid=RED), transition=True)
+        self.assertEqual(self.lamp.colors[-1], RED)
+        self.now = 10.5
+        self.assertTrue(wait_for_color(self.lamp, (128, 0, 0)))
+        self.now = 11.0
+        self.assertTrue(wait_for_color(self.lamp, (0, 0, 0)))
+
+    def test_solid_fades_in_from_black(self):
+        self.apply(Settings(Mode.OFF, solid=RED), frames=1)
+        self.assertEqual(self.lamp.colors[-1], (0, 0, 0))
+        self.apply(Settings(Mode.SOLID, solid=BLUE), transition=True)
+        self.assertEqual(self.lamp.colors[-1], (0, 0, 0))
+        self.now = 10.5
+        self.assertTrue(wait_for_color(self.lamp, (0, 0, 127)))  # half, rounded down
+        self.now = 11.0
+        self.assertTrue(wait_for_color(self.lamp, BLUE))
+
+    def test_back_to_solid_during_the_fade_starts_from_the_brightness_shown(self):
+        self.apply(Settings(Mode.OFF, solid=RED), transition=True)
+        self.now = 10.5
+        self.assertTrue(wait_for_color(self.lamp, (128, 0, 0)))
+        self.apply(Settings(Mode.SOLID, solid=RED), transition=True)
+        self.assertEqual(self.lamp.colors[-1], (128, 0, 0))
+        self.now = 11.0
+        self.apply(Settings(Mode.SOLID, solid=RED), transition=True)
+        self.assertNotIn(self.lamp.colors[-1], (RED, (0, 0, 0)))
+        self.now = 11.5
+        self.assertTrue(wait_for_color(self.lamp, RED))
+
+    def test_off_without_a_transition_is_black_at_once(self):
+        self.apply(Settings(Mode.OFF, solid=RED), frames=1)
+        self.assertEqual(self.lamp.colors[-1], (0, 0, 0))
 
 
 if __name__ == "__main__":

@@ -135,9 +135,28 @@ class TransitionAfterTests(unittest.TestCase):
                            Settings(Mode.SOLID, solid=RED, brightness=40), wanted, current)
             self.assertIs(t, current)
 
-    def test_mode_changes_have_none_yet(self):
+    def test_solid_to_off_starts_one_from_the_color_shown(self):
         t = self.after(Settings(Mode.SOLID, solid=RED), Settings(Mode.OFF, solid=RED))
+        self.assertEqual(t, Transition((9, 9, 9), 5.0))
+
+    def test_off_to_solid_starts_one_from_the_color_shown(self):
+        t = self.after(Settings(Mode.OFF, solid=RED), Settings(Mode.SOLID, solid=RED))
+        self.assertEqual(t, Transition((9, 9, 9), 5.0))
+
+    def test_a_mode_change_during_one_starts_a_new_one_from_the_color_shown(self):
+        t = self.after(Settings(Mode.OFF, solid=RED), Settings(Mode.SOLID, solid=RED),
+                       current=Transition(RED, 4.5))
+        self.assertEqual(t, Transition((9, 9, 9), 5.0))
+
+    def test_an_instant_mode_change_has_none(self):
+        t = self.after(Settings(Mode.SOLID, solid=RED), Settings(Mode.OFF, solid=RED), wanted=False)
         self.assertIsNone(t)
+
+    def test_mode_changes_with_aurora_have_none_yet(self):
+        for old, new in ((Mode.SOLID, Mode.AURORA), (Mode.AURORA, Mode.OFF),
+                         (Mode.OFF, Mode.AURORA), (Mode.AURORA, Mode.SOLID)):
+            t = self.after(Settings(old, solid=RED), Settings(new, solid=RED))
+            self.assertIsNone(t, (old, new))
 
 
 if __name__ == "__main__":
