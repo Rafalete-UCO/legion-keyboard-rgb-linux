@@ -296,6 +296,9 @@ Then follow [step 2](#2-enable-it). The user service starts only in a Wayland gr
 legion-kbd-rgb next              switch to the next mode
 legion-kbd-rgb off               backlight off
 legion-kbd-rgb solid [#RRGGBB]   solid color, optionally setting it
+legion-kbd-rgb solid wallpaper [primary|secondary|tertiary]
+                                 solid color from a role of Caelestia's wallpaper scheme
+                                 (default: the last role chosen, at first primary)
 legion-kbd-rgb pick              open the color wheel
 legion-kbd-rgb aurora [SECONDS]  color cycle, optionally setting its length (2-20)
 legion-kbd-rgb brightness [N]    print the brightness, or set it: 60, +10 or -10
@@ -307,6 +310,8 @@ legion-kbd-rgb hand-back         return the keyboard to the firmware if the daem
 ```
 
 Quote colors in the shell: `legion-kbd-rgb solid '#FF8800'`.
+
+`solid wallpaper` reads the wallpaper scheme that [Caelestia](https://github.com/caelestia-dots/shell) writes to `$XDG_STATE_HOME/caelestia/scheme.json` (by default `~/.local/state/caelestia/scheme.json`). The keyboard shows the role's hue at full saturation, because the scheme's pastel colors look almost white on the LEDs; a role that is nearly grey shows white. Brightness does not change. While Solid follows the wallpaper, a new wallpaper changes the keyboard by itself, without the on-screen display; in Aurora or Off the mode stays and the new color is there the next time you switch to Solid. If the file goes missing or is corrupt, the keyboard keeps its last color and picks up the next scheme Caelestia writes. Without that file the command answers `no wallpaper scheme found`, and `status` ends in `wallpaper=<role>` while Solid follows the wallpaper. The tray's *Follow wallpaper* submenu does the same with the mouse: it checks the role followed, is greyed out while there is no scheme, and the tray tooltip reads `LegionKbdRgb - Solid (wallpaper)`.
 
 `legion-kbd-rgb probe` lists every ITE (`048D`) HID interface with what it declares: whether it is a LampArray, its feature report sizes, whether it has the 960-byte report 7 used by the firmware switch, whether the controller is in the supported table and, for a LampArray, the udev rule that grants access to it. It only reads `/sys`: it opens no device, needs neither root nor the daemon, and its output can be pasted into an issue.
 
@@ -376,6 +381,8 @@ python -m unittest discover -s tests -t .     # tests, no hardware needed
 | `probe.py` | `probe`: read-only report of the ITE controllers, from sysfs |
 | `control_socket.py` | Unix socket that receives commands for the daemon |
 | `store.py` | Where settings are saved |
+| `scheme.py` | Scheme sources: reads the wallpaper scheme (Caelestia's `scheme.json`) |
+| `scheme_watch.py` | Tells the controller when the wallpaper scheme file changes |
 | `frame.py`, `phase.py` | Pure lighting math; the shared Aurora hue |
 | `worker.py`, `lamp.py` | Lighting thread and LampArray output |
 | `controllers.py` | The table of supported keyboard controllers (USB IDs, verified or not); the udev rule and `firmware_mode.py` keep a copy that tests check |

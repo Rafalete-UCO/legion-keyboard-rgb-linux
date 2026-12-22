@@ -15,6 +15,8 @@ from .hyprland import ShortcutKeeper
 from .model import MODE_LABELS, Controller
 from .osd import Osd
 from .picker import Picker
+from .scheme import CaelestiaSchemeSource, default_caelestia_file
+from .scheme_watch import SchemeWatcher
 from .store import FileSettingsStore, default_state_file
 from .suspend import ResumeWatcher
 from .tray import Tray
@@ -27,7 +29,9 @@ class Daemon(QObject):
     def __init__(self, socket_path):
         super().__init__()
         self.worker = LightingWorker()
-        self.controller = controller = Controller(FileSettingsStore(default_state_file()), None)
+        scheme_file = default_caelestia_file()
+        self.controller = controller = Controller(FileSettingsStore(default_state_file()), None,
+                                                  scheme_source=CaelestiaSchemeSource(scheme_file))
         self.tray = Tray(controller, self)
         self.osd = Osd(self, self.worker.phase)
         self.picker = Picker(controller.preview_solid, controller.preview_brightness,
@@ -36,12 +40,18 @@ class Daemon(QObject):
         self.socket = ControlSocket(socket_path, controller,
                                     lambda: QTimer.singleShot(0, QApplication.quit), self)
         self._resume = ResumeWatcher(self.worker.reapply, self)
+        self._scheme_watch = SchemeWatcher(scheme_file, self._scheme_changed, self)
         self.hotkey = ShortcutKeeper(controller.press, controller.release, self.osd.set_hold_hints, parent=self)
         self.hotkey.start()
 
         self.worker.start()
-        controller.apply(show=False)
+        controller.start()
         log.info("Started %s (mode %s)", __version__, MODE_LABELS[controller.settings.mode])
+
+    def _scheme_changed(self):
+        """The scheme file may have changed, appeared or gone away."""
+        self.controller.scheme_changed()
+        self.tray.refresh_scheme()
 
 
 def _quit_on_signals(app):

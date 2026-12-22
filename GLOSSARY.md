@@ -1,0 +1,38 @@
+# Legion keyboard RGB
+
+Controls the backlight of a Lenovo Legion keyboard: what it shows, how bright, and where its color comes from.
+
+## Modes
+
+**Mode**:
+What the keyboard backlight is doing: one of Off, Solid or Aurora. A tap on the hotkey moves to the next one.
+
+**Solid**:
+The mode in which every key shows one fixed color.
+_Avoid_: static, single color
+
+**Aurora**:
+The mode in which the keyboard cycles through hues at a set speed.
+_Avoid_: rainbow, cycle mode
+
+**Color wheel**:
+The on-screen picker for the Solid color and brightness, opened by holding the hotkey in Solid.
+_Avoid_: picker, color dialog
+
+## Wallpaper colors
+
+**Wallpaper scheme**:
+The Material You palette that the desktop generates from the current wallpaper.
+_Avoid_: MaterialYou, theme, palette
+
+**Role**:
+Which color of the wallpaper scheme the keyboard uses: primary, secondary or tertiary.
+_Avoid_: accent, slot
+
+**Following the wallpaper**:
+The state of Solid in which its color comes from a role of the wallpaper scheme instead of the color wheel. It is not a mode of its own.
+_Avoid_: auto, auto color, wallpaper mode
+
+**Scheme source**:
+A desktop tool whose wallpaper scheme the keyboard can read, such as Caelestia.
+_Avoid_: provider, backend, integration
