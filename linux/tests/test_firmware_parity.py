@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from legion_kbd_rgb import controllers, firmware_mode, lamp
+from tests.descriptors import INTERFACE_01
 
 
 def fake_node(sysfs, name, hid_id, descriptor):
@@ -59,7 +60,7 @@ class FirmwareParityTest(unittest.TestCase):
     def test_both_find_the_verified_keyboard_and_ignore_other_vendors(self):
         with tempfile.TemporaryDirectory() as tmp:
             sysfs = Path(tmp)
-            both = lamp.LAMP_ARRAY_PREFIX + firmware_mode.COLLECTION
+            both = INTERFACE_01 + firmware_mode.COLLECTION
             fake_node(sysfs, "hidraw0", hid_id(0x1234, 0xC615), both)
             fake_node(sysfs, "hidraw1", hid_id(lamp.VENDOR, 0xC615), both)
             self.assertEqual(lamp.find_lamp_array(sysfs), "/dev/hidraw1")
@@ -68,7 +69,7 @@ class FirmwareParityTest(unittest.TestCase):
     def test_neither_matches_other_vendor_alone(self):
         with tempfile.TemporaryDirectory() as tmp:
             sysfs = Path(tmp)
-            both = lamp.LAMP_ARRAY_PREFIX + firmware_mode.COLLECTION
+            both = INTERFACE_01 + firmware_mode.COLLECTION
             fake_node(sysfs, "hidraw0", hid_id(0x1234, 0xC615), both)
             self.assertIsNone(lamp.find_lamp_array(sysfs))
             with self.assertRaises(FileNotFoundError):
