@@ -18,6 +18,7 @@ def failure_message(what, errors):
 
 def load_window(engine, qml_name, what):
     errors = []
+    engine.setOutputWarningsToStandardError(False)  # the one error below carries them; Qt would print them again
     engine.warnings.connect(lambda ws: errors.extend(w.toString() for w in ws))
     engine.load(QUrl.fromLocalFile(str(Path(__file__).with_name(qml_name))))
     if not engine.rootObjects():

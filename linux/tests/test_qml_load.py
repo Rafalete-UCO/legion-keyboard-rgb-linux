@@ -14,6 +14,15 @@ class LoadFailureTest(unittest.TestCase):
         self.assertIn("syntax error", msg)
         self.assertNotIn("qml6-module", msg)
 
+    def test_qt_is_not_left_to_print_its_own_warnings_to_stderr(self):
+        from unittest import mock
+        from legion_kbd_rgb.qml_load import QmlLoadError, load_window
+        engine = mock.MagicMock()
+        engine.rootObjects.return_value = []
+        with self.assertRaises(QmlLoadError):
+            load_window(engine, "osd.qml", "the OSD window")
+        engine.setOutputWarningsToStandardError.assert_called_once_with(False)
+
 
 if __name__ == "__main__":
     unittest.main()

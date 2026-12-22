@@ -1,8 +1,12 @@
 [Unit]
 Description=Legion keyboard firmware lighting mode switch
-# The daemon hands the keyboard back while user@.service stops at shutdown. Default dependencies
-# (and the per-template slice) would mean Conflicts=shutdown.target, so systemd would refuse to
-# start this instance then and reset the connection. Everything is killed at the end anyway.
+# This helper also runs when the daemon stops normally, including a logout or stop while the
+# system is up. At shutdown systemd starts no new units, so it cannot run then:
+# legion-kbd-rgb-firmware-shutdown.service hands the keyboard back at that point instead.
+# Default dependencies (and the per-template slice) would mean Conflicts=shutdown.target, so
+# systemd would refuse to start this instance during a shutdown that races with a stopping
+# session and reset the connection; without them an instance that is still running is killed
+# at the very end anyway.
 DefaultDependencies=no
 After=sysinit.target
 CollectMode=inactive-or-failed
