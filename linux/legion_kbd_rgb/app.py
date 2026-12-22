@@ -60,6 +60,8 @@ def _quit_on_signals(app):
 def run(socket_path):
     # A small 2D panel does not justify waking the GPU (the discrete one, on hybrid laptops).
     os.environ.setdefault("QT_QUICK_BACKEND", "software")
+    # Nothing here uses a portal; Qt's own app-ID registration only logs a warning (already registered by systemd).
+    os.environ.setdefault("QT_NO_XDG_DESKTOP_PORTAL", "1")
     app = QApplication(sys.argv[:1])
     app.setApplicationName("legion-kbd-rgb")
     app.setDesktopFileName("legion-kbd-rgb")
