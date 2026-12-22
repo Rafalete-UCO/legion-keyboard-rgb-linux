@@ -121,7 +121,7 @@ sudo systemctl enable --now legion-kbd-rgb-firmware.socket legion-kbd-rgb-firmwa
 systemctl --user enable --now legion-kbd-rgb
 ```
 
-The user service starts with `graphical-session.target`. Plasma, GNOME and COSMIC start that target, and so does Hyprland when it is launched through uwsm. A Hyprland started directly (`Hyprland` from a TTY, or a display manager entry without uwsm) never starts it, so start the service from your Hyprland configuration instead:
+The user service starts with `graphical-session.target`. Plasma, GNOME and COSMIC start that target, and so does Hyprland when it is launched through uwsm. Whether a Hyprland started directly (`Hyprland` from a TTY, or a display manager entry without uwsm) starts it depends on the version and how it is launched. Hyprland 0.57.2 on Arch, started from a TTY, also starts `hyprland-session.target`, which pulls in `graphical-session.target`, and the service starts by itself. If yours does not (check with `systemctl --user is-active graphical-session.target`), start the service from your Hyprland configuration instead:
 
 ```ini
 exec-once = systemctl --user import-environment WAYLAND_DISPLAY && systemctl --user start legion-kbd-rgb
