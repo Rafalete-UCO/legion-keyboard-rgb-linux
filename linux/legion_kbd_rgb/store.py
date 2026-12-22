@@ -5,7 +5,7 @@ import os
 from dataclasses import replace
 from pathlib import Path
 
-from .model import MAX_BRIGHTNESS, Mode, Settings, clamp_brightness, clamp_cycle, hex_of, parse_hex
+from .model import MAX_BRIGHTNESS, ROLES, Mode, Settings, clamp_brightness, clamp_cycle, hex_of, parse_hex
 
 log = logging.getLogger(__name__)
 
@@ -24,8 +24,12 @@ class FileSettingsStore:
     def load(self):
         try:
             data = json.loads(self.path.read_text())
+            role = data.get("role", ROLES[0])
+            if role not in ROLES:
+                raise ValueError(f"unknown role {role!r}")
             return Settings(Mode(data["mode"]), parse_hex(data["solid"]), clamp_cycle(data["cycle"]),
-                            clamp_brightness(data.get("brightness", MAX_BRIGHTNESS)))
+                            clamp_brightness(data.get("brightness", MAX_BRIGHTNESS)),
+                            bool(data.get("following", False)), role)
         except FileNotFoundError:
             return Settings()
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
@@ -34,7 +38,7 @@ class FileSettingsStore:
 
     def save(self, settings):
         data = {"mode": int(settings.mode), "solid": hex_of(settings.solid), "cycle": settings.cycle,
-                "brightness": settings.brightness}
+                "brightness": settings.brightness, "following": settings.following, "role": settings.role}
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".tmp")
