@@ -53,7 +53,7 @@ class ShortcutKeeperTest(unittest.TestCase):
 
     def test_missing_protocol_warns_once_and_never_retries(self):
         with self.assertLogs("legion_kbd_rgb.hyprland", logging.WARNING) as logs:
-            self.start(offer_protocol=False)
+            self.start(interfaces=())
             wait_for(lambda: False, 0.3)
         self.assertEqual(len(logs.records), 1)
         self.assertEqual(self.compositor.connections, 1)
