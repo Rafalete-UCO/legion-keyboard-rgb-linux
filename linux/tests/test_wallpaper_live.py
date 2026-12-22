@@ -83,6 +83,17 @@ class SchemeChangedTest(unittest.TestCase):
         self.new_wallpaper((128, 192, 128))
         self.assertEqual(self.view.rendered[-1], (Mode.SOLID, (255, 128, 0), 50))
 
+    def test_a_change_while_the_wheel_is_open_shows_and_saves_after_cancelling(self):
+        self.run_line("solid wallpaper primary")
+        self.c.open_wheel()
+        self.c.preview_solid((255, 128, 0))
+        self.new_wallpaper((128, 192, 128))
+        self.c.cancel_wheel()
+        self.assertEqual(self.view.rendered[-1], (Mode.SOLID, (0, 255, 0), 50))
+        self.assertEqual(self.view.shown, [(Mode.SOLID, (0x3E, 0x00, 0xFF))])  # only the first follow
+        self.assertEqual(self.store.saved, self.s)
+        self.assertEqual(self.store.saved.solid, (0, 255, 0))
+
 
 if __name__ == "__main__":
     unittest.main()
