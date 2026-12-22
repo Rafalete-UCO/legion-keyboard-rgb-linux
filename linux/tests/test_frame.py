@@ -1,7 +1,7 @@
 import unittest
 
-from legion_kbd_rgb.frame import (TRANSITION, Transition, advance_hue, transition_after, blend, color_for, ease,
-                                  entry_hue, wait_after)
+from legion_kbd_rgb.frame import (TRANSITION, FrameState, Transition, advance_hue, blend, ease, entry_hue, step,
+                                  wait_after)
 from legion_kbd_rgb.model import Mode, Settings, hsv
 
 
@@ -15,20 +15,35 @@ class ColorTests(unittest.TestCase):
     def test_faster_cycle_moves_faster(self):
         self.assertGreater(advance_hue(0.0, 1.0, 2), advance_hue(0.0, 1.0, 20))
 
+
+
+class StepTests(unittest.TestCase):
+    """One frame: the color to send, brightness applied, and whether a transition is under way."""
+    def color(self, settings, hue):
+        return step(FrameState(settings), hue, 0.0)[0]
+
     def test_aurora_color_follows_hue(self):
-        self.assertEqual(color_for(Settings(Mode.AURORA), 90.0), hsv(90.0))
+        self.assertEqual(self.color(Settings(Mode.AURORA), 90.0), hsv(90.0))
 
     def test_solid_brightness_is_applied(self):
         s = Settings(Mode.SOLID, solid=(200, 100, 0), brightness=50)
-        self.assertEqual(color_for(s, 0.0), (100, 50, 0))
+        self.assertEqual(self.color(s, 0.0), (100, 50, 0))
 
     def test_aurora_brightness_is_applied(self):
-        full = color_for(Settings(Mode.AURORA, brightness=100), 0.0)
-        half = color_for(Settings(Mode.AURORA, brightness=50), 0.0)
+        full = self.color(Settings(Mode.AURORA, brightness=100), 0.0)
+        half = self.color(Settings(Mode.AURORA, brightness=50), 0.0)
         self.assertLess(sum(half), sum(full))
 
     def test_off_is_black(self):
-        self.assertEqual(color_for(Settings(Mode.OFF, solid=(255, 0, 0)), 0.0), (0, 0, 0))
+        self.assertEqual(self.color(Settings(Mode.OFF, solid=(255, 0, 0)), 0.0), (0, 0, 0))
+
+    def test_during_a_transition_it_sends_the_color_in_between_with_brightness(self):
+        state = FrameState(Settings(Mode.SOLID, solid=BLUE, brightness=50), Transition(RED, 10.0))
+        self.assertEqual(step(state, 0.0, 10.0 + TRANSITION / 2), ((128, 0, 128), True))
+
+    def test_once_the_transition_is_over_it_sends_the_target_and_slows_down(self):
+        state = FrameState(Settings(Mode.SOLID, solid=BLUE), Transition(RED, 10.0))
+        self.assertEqual(step(state, 0.0, 10.0 + TRANSITION), (BLUE, False))
 
 
 class WaitTests(unittest.TestCase):
@@ -63,6 +78,7 @@ class EaseTests(unittest.TestCase):
 
 
 RED, BLUE, WHITE, BLACK = (255, 0, 0), (0, 0, 255), (255, 255, 255), (0, 0, 0)
+MAGENTA = (255, 0, 255)
 
 
 class BlendTests(unittest.TestCase):
@@ -92,8 +108,8 @@ class BlendTests(unittest.TestCase):
 
 
 class TransitionTests(unittest.TestCase):
-    def test_to_aurora_shows_the_live_aurora_hue_while_it_turns(self):
-        t = Transition((128, 0, 0), began=10.0, to_aurora=True)
+    def test_going_to_aurora_shows_the_live_aurora_hue_while_it_turns(self):
+        t = Transition((128, 0, 0), began=10.0, end_hue=True)
         self.assertEqual(t.color(hsv(120), 10.0 + TRANSITION / 2), (0, 192, 0))
         self.assertEqual(t.color(hsv(240), 10.0 + TRANSITION), hsv(240))
 
@@ -120,61 +136,61 @@ class TransitionTests(unittest.TestCase):
         self.assertTrue(t.done(10.0 + TRANSITION))
 
 
-class TransitionAfterTests(unittest.TestCase):
-    """What becomes of the transition when the settings go from `old` to `new`."""
-    def after(self, old, new, wanted=True, current=None):
-        return transition_after(current, old, new, wanted, shown=(9, 9, 9), now=5.0)
+class ChangeTests(unittest.TestCase):
+    """What becomes of the transition when `new` settings are requested at 5.0 (Aurora hue 0)."""
+    def change(self, old, new, transition=True, current=None):
+        return FrameState(old, current).change(new, 0.0, 5.0, transition=transition).transition
 
     def test_a_new_solid_color_starts_one_from_the_color_shown(self):
-        t = self.after(Settings(Mode.SOLID, solid=RED), Settings(Mode.SOLID, solid=BLUE))
-        self.assertEqual(t, Transition((9, 9, 9), 5.0))
+        t = self.change(Settings(Mode.SOLID, solid=RED), Settings(Mode.SOLID, solid=BLUE))
+        self.assertEqual(t, Transition(RED, 5.0))
 
-    def test_a_change_during_one_starts_a_new_one_with_the_full_time(self):
-        t = self.after(Settings(Mode.SOLID, solid=RED), Settings(Mode.SOLID, solid=BLUE),
-                       current=Transition(WHITE, 4.5))
-        self.assertEqual(t, Transition((9, 9, 9), 5.0))
+    def test_a_change_during_one_starts_a_new_one_from_the_color_in_between(self):
+        t = self.change(Settings(Mode.SOLID, solid=RED), Settings(Mode.SOLID, solid=BLUE),
+                        current=Transition(BLUE, 5.0 - TRANSITION / 2))
+        self.assertEqual(t, Transition(MAGENTA, 5.0))
 
     def test_an_instant_change_drops_it(self):
-        t = self.after(Settings(Mode.SOLID, solid=RED), Settings(Mode.SOLID, solid=BLUE),
-                       wanted=False, current=Transition(WHITE, 4.5))
+        t = self.change(Settings(Mode.SOLID, solid=RED), Settings(Mode.SOLID, solid=BLUE),
+                        transition=False, current=Transition(WHITE, 4.5))
         self.assertIsNone(t)
 
     def test_brightness_keeps_it_going(self):
         current = Transition(WHITE, 4.5)
-        for wanted in (True, False):
-            t = self.after(Settings(Mode.SOLID, solid=RED, brightness=100),
-                           Settings(Mode.SOLID, solid=RED, brightness=40), wanted, current)
+        for transition in (True, False):
+            t = self.change(Settings(Mode.SOLID, solid=RED, brightness=100),
+                            Settings(Mode.SOLID, solid=RED, brightness=40), transition, current)
             self.assertIs(t, current)
 
+    def test_brightness_after_one_is_over_has_none(self):
+        t = self.change(Settings(Mode.SOLID, solid=RED, brightness=100),
+                        Settings(Mode.SOLID, solid=RED, brightness=40), current=Transition(WHITE, 3.0))
+        self.assertIsNone(t)
+
     def test_solid_to_off_starts_one_from_the_color_shown(self):
-        t = self.after(Settings(Mode.SOLID, solid=RED), Settings(Mode.OFF, solid=RED))
-        self.assertEqual(t, Transition((9, 9, 9), 5.0))
+        t = self.change(Settings(Mode.SOLID, solid=RED), Settings(Mode.OFF, solid=RED))
+        self.assertEqual(t, Transition(RED, 5.0))
 
-    def test_off_to_solid_starts_one_from_the_color_shown(self):
-        t = self.after(Settings(Mode.OFF, solid=RED), Settings(Mode.SOLID, solid=RED))
-        self.assertEqual(t, Transition((9, 9, 9), 5.0))
-
-    def test_a_mode_change_during_one_starts_a_new_one_from_the_color_shown(self):
-        t = self.after(Settings(Mode.OFF, solid=RED), Settings(Mode.SOLID, solid=RED),
-                       current=Transition(RED, 4.5))
-        self.assertEqual(t, Transition((9, 9, 9), 5.0))
+    def test_off_to_solid_starts_one_from_black(self):
+        t = self.change(Settings(Mode.OFF, solid=RED), Settings(Mode.SOLID, solid=RED))
+        self.assertEqual(t, Transition(BLACK, 5.0))
 
     def test_an_instant_mode_change_has_none(self):
-        t = self.after(Settings(Mode.SOLID, solid=RED), Settings(Mode.OFF, solid=RED), wanted=False)
+        t = self.change(Settings(Mode.SOLID, solid=RED), Settings(Mode.OFF, solid=RED), transition=False)
         self.assertIsNone(t)
 
     def test_leaving_aurora_starts_one_from_the_hue_shown(self):
         for new in (Mode.OFF, Mode.SOLID):
-            t = self.after(Settings(Mode.AURORA, solid=RED), Settings(new, solid=RED))
-            self.assertEqual(t, Transition((9, 9, 9), 5.0), new)
+            t = self.change(Settings(Mode.AURORA, solid=BLUE), Settings(new, solid=BLUE))
+            self.assertEqual(t, Transition(hsv(0), 5.0), new)
 
     def test_entering_aurora_starts_one_that_keeps_the_live_aurora_hue(self):
-        for old in (Mode.OFF, Mode.SOLID):
-            t = self.after(Settings(old, solid=RED), Settings(Mode.AURORA, solid=RED))
-            self.assertEqual(t, Transition((9, 9, 9), 5.0, to_aurora=True), old)
+        for old, shown in ((Mode.OFF, BLACK), (Mode.SOLID, RED)):
+            t = self.change(Settings(old, solid=RED), Settings(Mode.AURORA, solid=RED))
+            self.assertEqual(t, Transition(shown, 5.0, end_hue=True), old)
 
     def test_an_instant_change_to_aurora_has_none(self):
-        t = self.after(Settings(Mode.SOLID, solid=RED), Settings(Mode.AURORA, solid=RED), wanted=False)
+        t = self.change(Settings(Mode.SOLID, solid=RED), Settings(Mode.AURORA, solid=RED), transition=False)
         self.assertIsNone(t)
 
 
@@ -187,9 +203,6 @@ class EntryHueTests(unittest.TestCase):
     def test_black_and_grey_have_none(self):
         self.assertIsNone(entry_hue(BLACK))
         self.assertIsNone(entry_hue(WHITE))
-
-    def test_nothing_shown_yet_has_none(self):
-        self.assertIsNone(entry_hue(None))
 
 
 if __name__ == "__main__":
