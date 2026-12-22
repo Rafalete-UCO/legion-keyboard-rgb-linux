@@ -4,7 +4,7 @@ pkgver=1.1.2
 pkgrel=8
 pkgdesc="Keyboard backlight control for Lenovo Legion laptops with a HID LampArray keyboard"
 arch=(any)
-url="https://github.com/Rafalete-UCO/utils-legion-keyboard-rgb"
+url="https://github.com/Rafalete-UCO/legion-keyboard-rgb-linux"
 license=(MIT)
 depends=(python pyside6 layer-shell-qt noto-fonts gtk-update-icon-cache)
 

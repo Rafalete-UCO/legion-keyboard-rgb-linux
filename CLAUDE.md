@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-GitHub Issues on the `Rafalete-UCO/utils-legion-keyboard-rgb` fork (always `--repo` it; never upstream). See `docs/agents/issue-tracker.md`.
+GitHub Issues on the `Rafalete-UCO/legion-keyboard-rgb-linux` fork (always `--repo` it; never upstream). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

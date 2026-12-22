@@ -14,7 +14,7 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: post the explanation with `gh issue comment <number> --body "..."`, then `gh issue close <number>`. On an already-closed issue, `gh issue close --comment` drops the comment and still exits 0.
 
-**Target repo: `Rafalete-UCO/utils-legion-keyboard-rgb`** (the `origin` fork). This clone also has an `upstream` remote (`nodi-inc/utils-legion-keyboard-rgb`) and `gh` may default to it, so pass `--repo Rafalete-UCO/utils-legion-keyboard-rgb` to every `gh issue`/`gh label` command. Never file into `nodi-inc`.
+**Target repo: `Rafalete-UCO/legion-keyboard-rgb-linux`** (the `origin` fork). This clone also has an `upstream` remote (`nodi-inc/utils-legion-keyboard-rgb`) and `gh` may default to it, so pass `--repo Rafalete-UCO/legion-keyboard-rgb-linux` to every `gh issue`/`gh label` command. Never file into `nodi-inc`.
 
 File issues only into the user's own repo. Never file into `mattpocock/skills` (the repo these skills come from) unless the user owns it. In a fork, `gh` can default to the upstream parent, so before the first `gh issue create` of a session, check the target with `gh repo view --json nameWithOwner` and confirm it with the user if it is not their repo.
 

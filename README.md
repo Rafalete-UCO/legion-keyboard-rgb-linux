@@ -115,8 +115,8 @@ On Debian 13 the layer-shell-qt version is old (6.3.4). It works, but without tw
 On Arch and CachyOS:
 
 ```sh
-git clone https://github.com/Rafalete-UCO/utils-legion-keyboard-rgb.git
-cd utils-legion-keyboard-rgb/linux
+git clone https://github.com/Rafalete-UCO/legion-keyboard-rgb-linux.git
+cd legion-keyboard-rgb-linux/linux
 makepkg -si
 ```
 
