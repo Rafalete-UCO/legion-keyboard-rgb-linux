@@ -43,6 +43,17 @@ class ControllerTest(unittest.TestCase):
             seen.append(self.s.mode)
         self.assertEqual(seen, [Mode.SOLID, Mode.AURORA, Mode.OFF])
 
+    def test_a_burst_of_next_commands_changes_the_mode_once(self):
+        c = self.make(Mode.OFF)
+        for _ in range(45):  # a held desktop shortcut auto-repeating at 30 Hz for 1.5 s
+            c.next(); self.now += 1 / 30
+        self.assertEqual(self.s.mode, Mode.SOLID)
+
+    def test_next_commands_apart_change_the_mode_each_time(self):
+        c = self.make(Mode.OFF)
+        c.next(); self.now += 0.4; c.next()
+        self.assertEqual(self.s.mode, Mode.AURORA)
+
     def test_hold_in_solid_opens_wheel(self):
         c = self.make(Mode.SOLID, solid=(255, 0, 0))
         c.press(); self.hold(c, 0.5)
