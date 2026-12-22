@@ -78,6 +78,17 @@ class Settings:
     role: str = ROLES[0]
 
 
+def mode_label(settings):
+    """The mode's name, with " (wallpaper)" in Solid while following the wallpaper."""
+    label = MODE_LABELS[settings.mode]
+    return label + " (wallpaper)" if settings.mode == Mode.SOLID and settings.following else label
+
+
+def followed_role(settings):
+    """The role followed, or None when Solid is not following the wallpaper."""
+    return settings.role if settings.following else None
+
+
 class NoWallpaperScheme(Exception):
     pass
 
@@ -172,6 +183,9 @@ class Controller:
         if s.mode == Mode.SOLID:
             self.view.render(s)
         self.store.save(s)
+
+    def scheme_available(self):
+        return self._scheme_colors() is not None
 
     def _scheme_colors(self):
         return self.scheme.colors() if self.scheme is not None else None
