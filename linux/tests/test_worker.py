@@ -37,6 +37,49 @@ def wait_for_color(lamp, color, timeout=3):
     return False
 
 
+class ShutdownHandBackTests(unittest.TestCase):
+    def stop_with(self, lamp, shutting_down):
+        worker = LightingWorker(lamp=lamp, shutting_down=lambda: shutting_down)
+        worker.start()
+        worker.stop()
+
+    class RefusingLamp(FakeLamp):
+        def release_to_firmware(self):
+            raise ConnectionResetError(104, "Connection reset by peer")
+
+    def test_a_refused_hand_back_during_shutdown_is_only_informational(self):
+        with self.assertLogs("legion_kbd_rgb.worker", "INFO") as logs:
+            self.stop_with(self.RefusingLamp(), True)
+        self.assertEqual([r.levelname for r in logs.records], ["INFO"])
+        self.assertIn("shutdown", logs.output[0])
+
+    def test_a_refused_hand_back_otherwise_is_a_warning(self):
+        with self.assertLogs("legion_kbd_rgb.worker", "WARNING") as logs:
+            self.stop_with(self.RefusingLamp(), False)
+        self.assertEqual(logs.records[0].levelname, "WARNING")
+
+
+class SystemStoppingTests(unittest.TestCase):
+    def fake_run(self, stdout, code=1):
+        import subprocess
+        return lambda *a, **k: subprocess.CompletedProcess(a, code, stdout=stdout)
+
+    def test_stopping_means_shutdown(self):
+        from legion_kbd_rgb.worker import system_is_stopping
+        self.assertTrue(system_is_stopping(self.fake_run("stopping\n")))
+
+    def test_running_does_not(self):
+        from legion_kbd_rgb.worker import system_is_stopping
+        self.assertFalse(system_is_stopping(self.fake_run("running\n", 0)))
+
+    def test_no_systemctl_does_not(self):
+        from legion_kbd_rgb.worker import system_is_stopping
+
+        def boom(*a, **k):
+            raise FileNotFoundError("systemctl")
+        self.assertFalse(system_is_stopping(boom))
+
+
 class WorkerTests(unittest.TestCase):
     def start(self, lamp):
         w = LightingWorker(lamp)
