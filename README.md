@@ -240,12 +240,15 @@ legion-kbd-rgb pick              open the color wheel
 legion-kbd-rgb aurora [SECONDS]  color cycle, optionally setting its length (2-20)
 legion-kbd-rgb brightness [N]    print the brightness, or set it: 60, +10 or -10
 legion-kbd-rgb status            print the current mode
+legion-kbd-rgb probe             describe the ITE controllers (read-only)
 legion-kbd-rgb quit              stop the daemon
 legion-kbd-rgb hand-back         return the keyboard to the firmware if the daemon died without doing it
                                  (systemd runs it after the daemon stops)
 ```
 
 Quote colors in the shell: `legion-kbd-rgb solid '#FF8800'`.
+
+`legion-kbd-rgb probe` lists every ITE (`048D`) HID interface with what it declares: whether it is a LampArray, its feature report sizes, whether it has the 960-byte report 7 used by the firmware switch, whether the controller is in the supported table and, for a LampArray, the udev rule that grants access to it. It only reads `/sys`: it opens no device, needs neither root nor the daemon, and its output can be pasted into an issue.
 
 ## Troubleshooting
 
@@ -310,6 +313,7 @@ python -m unittest discover -s tests -t .     # tests, no hardware needed
 | `app.py` | Composition root: builds the pieces and wires them together |
 | `model.py` | Modes, settings, tap/hold `Controller` (no Qt, no I/O) |
 | `commands.py` | The one table of commands, shared by the CLI and the socket |
+| `probe.py` | `probe`: read-only report of the ITE controllers, from sysfs |
 | `control_socket.py` | Unix socket that receives commands for the daemon |
 | `store.py` | Where settings are saved |
 | `frame.py`, `phase.py` | Pure lighting math; the shared Aurora hue |
