@@ -67,6 +67,9 @@ class Settings:
     brightness: int = MAX_BRIGHTNESS
 
 
+NEXT_DEBOUNCE = 0.3  # seconds
+
+
 class Controller:
     """Turns hotkey press/release into mode changes and adjustments.
 
@@ -83,6 +86,7 @@ class Controller:
         self.adjusting = False
         self._pressed_at = None
         self._last_step = 0.0
+        self._last_next = float("-inf")
         self._before_wheel = None
 
     def apply(self, mode=None, show=True):
@@ -143,13 +147,22 @@ class Controller:
         self.view.render(s)
 
     def next(self):
+        """Next mode, for `next` commands from any source. Ignored when it comes less than
+        NEXT_DEBOUNCE after the previous one, so a held, auto-repeating shortcut changes the mode once."""
+        now = self.clock()
+        repeated = now - self._last_next < NEXT_DEBOUNCE
+        self._last_next = now  # ignored ones count too: the burst goes on until it pauses
+        if not repeated:
+            self._advance()
+
+    def _advance(self):
         self.apply((self.settings.mode + 1) % 3)
 
     def press(self):
         if self._pressed_at is not None:
             return
         if self.settings.mode == Mode.OFF:  # nothing to adjust: switch at once
-            self.next()
+            self._advance()
             return
         self._pressed_at = self.clock()
         self.view.set_ticking(True)
@@ -163,7 +176,7 @@ class Controller:
             self.adjusting = False
             self.apply()
         else:
-            self.next()
+            self._advance()
 
     def tick(self):
         if self._pressed_at is None:
