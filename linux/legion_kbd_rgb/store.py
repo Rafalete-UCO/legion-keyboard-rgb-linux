@@ -16,7 +16,8 @@ def default_state_file():
 
 
 class FileSettingsStore:
-    """JSON file, written atomically. Unreadable or corrupt files give the defaults."""
+    """JSON file, written atomically. Unreadable or corrupt files give the defaults;
+    an unknown role alone becomes the first role."""
 
     def __init__(self, path):
         self.path = path
@@ -26,7 +27,8 @@ class FileSettingsStore:
             data = json.loads(self.path.read_text())
             role = data.get("role", ROLES[0])
             if role not in ROLES:
-                raise ValueError(f"unknown role {role!r}")
+                log.warning("Unknown role %r in %s; using %s", role, self.path, ROLES[0])
+                role = ROLES[0]
             return Settings(Mode(data["mode"]), parse_hex(data["solid"]), clamp_cycle(data["cycle"]),
                             clamp_brightness(data.get("brightness", MAX_BRIGHTNESS)),
                             bool(data.get("following", False)), role)
