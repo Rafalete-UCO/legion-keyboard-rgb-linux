@@ -31,7 +31,7 @@ def lamp_autonomous_on():
 
 class FirmwareParityTest(unittest.TestCase):
     def test_device_identity_matches(self):
-        self.assertEqual(firmware_mode.HID_ID, "HID_ID=" + hid_id(lamp.VENDOR, lamp.VERIFIED_PRODUCT))
+        self.assertEqual(firmware_mode.HID_ID, "HID_ID=" + hid_id(lamp.VENDOR, 0xC615))
 
     def test_lamp_array_identity_and_control_report_match(self):
         self.assertEqual(firmware_mode.LAMP_ARRAY_PREFIX, lamp.LAMP_ARRAY_PREFIX)
@@ -51,8 +51,8 @@ class FirmwareParityTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             sysfs = Path(tmp)
             both = lamp.LAMP_ARRAY_PREFIX + firmware_mode.COLLECTION
-            fake_node(sysfs, "hidraw0", hid_id(0x1234, lamp.VERIFIED_PRODUCT), both)
-            fake_node(sysfs, "hidraw1", hid_id(lamp.VENDOR, lamp.VERIFIED_PRODUCT), both)
+            fake_node(sysfs, "hidraw0", hid_id(0x1234, 0xC615), both)
+            fake_node(sysfs, "hidraw1", hid_id(lamp.VENDOR, 0xC615), both)
             self.assertEqual(lamp.find_lamp_array(sysfs), "/dev/hidraw1")
             self.assertEqual(firmware_mode.find_device(sysfs), "/dev/hidraw1")
 
@@ -60,7 +60,7 @@ class FirmwareParityTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             sysfs = Path(tmp)
             both = lamp.LAMP_ARRAY_PREFIX + firmware_mode.COLLECTION
-            fake_node(sysfs, "hidraw0", hid_id(0x1234, lamp.VERIFIED_PRODUCT), both)
+            fake_node(sysfs, "hidraw0", hid_id(0x1234, 0xC615), both)
             self.assertIsNone(lamp.find_lamp_array(sysfs))
             with self.assertRaises(FileNotFoundError):
                 firmware_mode.find_device(sysfs)

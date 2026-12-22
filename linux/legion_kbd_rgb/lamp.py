@@ -5,10 +5,11 @@ import os
 import socket
 from pathlib import Path
 
+from . import controllers
+
 log = logging.getLogger(__name__)
 
-VENDOR = 0x048D            # ITE
-VERIFIED_PRODUCT = 0xC615  # Legion 5 15AHP11
+VENDOR = 0x048D  # ITE: any of its LampArray keyboards is tried if no verified one is present
 LAMP_ARRAY_PREFIX = bytes.fromhex("05590901a101")  # Usage Page 0x59, Usage 1, Collection(Application)
 
 FIRMWARE_SOCKET = "/run/legion-kbd-rgb-firmware.sock"
@@ -46,7 +47,9 @@ def set_firmware_mode(mode, path=FIRMWARE_SOCKET):
 
 
 def find_lamp_array(sysfs=Path("/sys/class/hidraw")):
-    """Path of the keyboard's LampArray hidraw node, preferring the verified controller."""
+    """Path of the keyboard's LampArray hidraw node, preferring a verified controller from
+    controllers.SUPPORTED_CONTROLLERS."""
+    verified = {(c.vendor, c.product) for c in controllers.SUPPORTED_CONTROLLERS if c.verified}
     best = None
     for node in sorted(sysfs.glob("hidraw*")):
         try:
@@ -61,7 +64,7 @@ def find_lamp_array(sysfs=Path("/sys/class/hidraw")):
             continue
         if vendor != VENDOR or not descriptor.startswith(LAMP_ARRAY_PREFIX):
             continue
-        if product == VERIFIED_PRODUCT:
+        if (vendor, product) in verified:
             return f"/dev/{node.name}"
         best = best or f"/dev/{node.name}"
     return best
