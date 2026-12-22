@@ -8,7 +8,7 @@ from unittest import mock
 
 from legion_kbd_rgb import __main__ as cli
 from legion_kbd_rgb import controllers, probe
-from legion_kbd_rgb.controllers import Controller
+from legion_kbd_rgb.controllers import SupportedController
 from tests.descriptors import INTERFACE_00, INTERFACE_01
 
 
@@ -74,7 +74,7 @@ hidraw1: 048D:C615, interface 01
         self.assertIn('KERNELS=="0003:048D:FFFE.*", ENV{ID_USB_INTERFACE_NUM}=="02", TAG+="uaccess"', report)
 
     def test_a_controller_in_the_table_that_nobody_has_verified(self):
-        table = controllers.SUPPORTED_CONTROLLERS + (Controller(0x048D, 0xC999, False, "test"),)
+        table = controllers.SUPPORTED_CONTROLLERS + (SupportedController(0x048D, 0xC999, False, "test"),)
         with mock.patch.object(controllers, "SUPPORTED_CONTROLLERS", table):
             report = probe.report(fake_sysfs(self, (0x048D, 0xC999, 1, INTERFACE_01)))
         self.assertIn("In the supported table: yes, not verified", report)

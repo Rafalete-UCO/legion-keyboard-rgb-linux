@@ -56,7 +56,6 @@ def find_lamp_array(sysfs=Path("/sys/class/hidraw")):
     """Path of the keyboard's LampArray hidraw node, preferring a verified controller from
     controllers.SUPPORTED_CONTROLLERS. A node that does not declare SENT_REPORTS at exactly those
     sizes is skipped."""
-    verified = {(c.vendor, c.product) for c in controllers.SUPPORTED_CONTROLLERS if c.verified}
     best = None
     for node in sorted(sysfs.glob("hidraw*")):
         try:
@@ -73,7 +72,8 @@ def find_lamp_array(sysfs=Path("/sys/class/hidraw")):
             continue
         if not _declares_sent_reports(f"/dev/{node.name}", descriptor):
             continue
-        if (vendor, product) in verified:
+        known = controllers.lookup(vendor, product)
+        if known is not None and known.verified:
             return f"/dev/{node.name}"
         best = best or f"/dev/{node.name}"
     return best

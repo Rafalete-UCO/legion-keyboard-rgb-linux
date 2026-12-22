@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 from legion_kbd_rgb import controllers, lamp
-from legion_kbd_rgb.controllers import Controller
+from legion_kbd_rgb.controllers import SupportedController
 from tests.descriptors import INTERFACE_01
 
 
@@ -23,8 +23,12 @@ class ControllerTableTest(unittest.TestCase):
         self.assertEqual([(c.vendor, c.product) for c in controllers.SUPPORTED_CONTROLLERS if c.verified],
                          [(0x048D, 0xC615)])
 
+    def test_lookup_by_usb_ids(self):
+        self.assertEqual(controllers.lookup(0x048D, 0xC615).model, "Legion 5 15AHP11 (83Q7)")
+        self.assertIsNone(controllers.lookup(0x048D, 0xFFFE))
+
     def test_daemon_prefers_a_verified_controller_from_the_table(self):
-        table = (Controller(0x048D, 0xBEEF, True, "test"), Controller(0x048D, 0xC615, False, "test"))
+        table = (SupportedController(0x048D, 0xBEEF, True, "test"), SupportedController(0x048D, 0xC615, False, "test"))
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.object(controllers, "SUPPORTED_CONTROLLERS", table):
             sysfs = Path(tmp)

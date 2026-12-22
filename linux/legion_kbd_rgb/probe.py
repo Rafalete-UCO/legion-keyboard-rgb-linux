@@ -9,14 +9,6 @@ from .lamp import LAMP_ARRAY_PREFIX, VENDOR
 SYSFS = Path("/sys/class/hidraw")
 
 
-def _status(vendor, product):
-    """The controller's status in controllers.SUPPORTED_CONTROLLERS, or None if it is not there."""
-    for c in controllers.SUPPORTED_CONTROLLERS:
-        if (c.vendor, c.product) == (vendor, product):
-            return "verified" if c.verified else "not verified"
-    return None
-
-
 def _udev_rule(product, interface):
     match = f'ACTION!="remove", SUBSYSTEM=="hidraw", KERNELS=="0003:{VENDOR:04X}:{product:04X}.*"'
     return [f'{match}, IMPORT{{builtin}}="usb_id"',
@@ -39,12 +31,12 @@ def _describe(node):
         return None
     _, found, number = fields.get("HID_PHYS", "").rpartition("/input")  # usbhid's interface number
     interface = f"{int(number):02x}" if found and number.isdigit() else "unknown"
-    status = _status(vendor, product)
+    known = controllers.lookup(vendor, product)
     lamp_array = descriptor.startswith(LAMP_ARRAY_PREFIX)
     sizes = feature_report_sizes(descriptor)
     listed = ", ".join(f"{report_id}: {size}" for report_id, size in sorted(sizes.items()))
     lines = [f"{node.name}: {vendor:04X}:{product:04X}, interface {interface}",
-             f"  In the supported table: {f'yes, {status}' if status else 'no'}",
+             f"  In the supported table: {'no' if known is None else 'yes, verified' if known.verified else 'yes, not verified'}",
              f"  LampArray: {'yes' if lamp_array else 'no'}",
              f"  Feature reports (bytes, ID included): {listed or 'none'}",
              f"  Declares report 7 of {REPORT_LEN} bytes: {'yes' if sizes.get(7) == REPORT_LEN else 'no'}"]

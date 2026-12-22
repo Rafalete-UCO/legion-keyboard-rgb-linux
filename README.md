@@ -150,7 +150,7 @@ With the ID `048D:XXXX`, change these three places in `linux/`, using uppercase 
 
 1. `legion_kbd_rgb/controllers.py`, a line in `SUPPORTED_CONTROLLERS`:
    ```python
-   Controller(vendor=0x048D, product=0xXXXX, verified=False, model="your model"),
+   SupportedController(vendor=0x048D, product=0xXXXX, verified=False, model="your model"),
    ```
 2. `legion_kbd_rgb/firmware_mode.py`, a line in `SUPPORTED_HID_IDS`:
    ```python

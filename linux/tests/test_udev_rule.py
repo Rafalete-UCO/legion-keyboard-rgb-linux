@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from legion_kbd_rgb import controllers
-from legion_kbd_rgb.controllers import Controller
+from legion_kbd_rgb.controllers import SupportedController
 
 RULE = Path(__file__).resolve().parent.parent / "70-legion-kbd-rgb.rules"
 
@@ -45,7 +45,7 @@ class UdevRuleTest(unittest.TestCase):
         self.assertEqual(set(pairs(rule_lines())), table_ids())
 
     def test_parity_fails_when_the_table_gains_a_controller(self):
-        extra = controllers.SUPPORTED_CONTROLLERS + (Controller(0x048D, 0xBEEF, False, "test"),)
+        extra = controllers.SUPPORTED_CONTROLLERS + (SupportedController(0x048D, 0xBEEF, False, "test"),)
         with mock.patch.object(controllers, "SUPPORTED_CONTROLLERS", extra):
             self.assertNotEqual(set(pairs(rule_lines())), table_ids())
 
