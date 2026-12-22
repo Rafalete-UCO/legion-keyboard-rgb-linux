@@ -1,0 +1,32 @@
+[Unit]
+Description=Return the Legion keyboard to its firmware at shutdown
+# At shutdown systemd refuses to start new units, so the socket's helper cannot run then. This
+# unit is started at boot and does its work as it stops. Stop order is the reverse of start
+# order: user@.service and the session scopes are After=systemd-user-sessions.service, so they
+# (and the daemon) have stopped before this runs. The default dependencies stop it at shutdown,
+# before local file systems are unmounted.
+Before=systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStop=/usr/bin/python3 -I /usr/lib/legion-kbd-rgb/legion_kbd_rgb/firmware_mode.py hand-back
+TimeoutStopSec=5
+# Same sandbox as legion-kbd-rgb-firmware@.service minus PrivateTmp=, which would require
+# /var/tmp and so a separate var.mount that is already stopping.
+DevicePolicy=closed
+DeviceAllow=char-hidraw rw
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+MemoryDenyWriteExecute=yes
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target
