@@ -124,5 +124,55 @@ class OffTransitionTest(unittest.TestCase):
         self.assertEqual(self.last(), ((Mode.OFF, RED, 50), True))
 
 
+class AuroraTransitionTest(unittest.TestCase):
+    """Into and out of Aurora: the worker freezes or seeds the hue when render asks for a transition."""
+    def controller(self, mode):
+        self.store = MemorySettingsStore(Settings(mode, solid=RED, brightness=50, cycle=8))
+        self.c = Controller(self.store, self.view, scheme_source=MemorySchemeSource(dict(PASTEL)))
+
+    def setUp(self):
+        self.view = TransitionView()
+
+    def last(self):
+        return self.view.rendered[-1][0], self.view.transitions[-1]
+
+    def test_a_tap_from_solid_to_aurora_has_one(self):
+        self.controller(Mode.SOLID)
+        self.c.press()
+        self.c.release()
+        self.assertEqual(self.last(), (Mode.AURORA, True))
+
+    def test_aurora_from_the_cli_has_one(self):
+        for mode in (Mode.SOLID, Mode.OFF):
+            self.controller(mode)
+            commands.execute("aurora 8", self.c)
+            self.assertEqual(self.last(), (Mode.AURORA, True), mode)
+
+    def test_a_tap_from_aurora_to_off_has_one(self):
+        self.controller(Mode.AURORA)
+        self.c.press()
+        self.c.release()
+        self.assertEqual(self.last(), (Mode.OFF, True))
+
+    def test_solid_and_off_from_aurora_on_the_cli_have_one(self):
+        for line, mode in (("solid", Mode.SOLID), ("off", Mode.OFF)):
+            self.controller(Mode.AURORA)
+            commands.execute(line, self.c)
+            self.assertEqual(self.last(), (mode, True), line)
+
+    def test_cancelling_the_wheel_opened_from_aurora_goes_back_with_one(self):
+        self.controller(Mode.AURORA)
+        commands.execute("pick", self.c)
+        self.assertEqual(self.last(), (Mode.SOLID, False))  # the preview is instant
+        self.c.preview_solid(BLUE)
+        self.c.cancel_wheel()
+        self.assertEqual(self.last(), (Mode.AURORA, True))
+
+    def test_startup_in_aurora_is_instant(self):
+        self.controller(Mode.AURORA)
+        self.c.start()
+        self.assertEqual(self.last(), (Mode.AURORA, False))
+
+
 if __name__ == "__main__":
     unittest.main()

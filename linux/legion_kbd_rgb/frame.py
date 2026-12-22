@@ -21,10 +21,11 @@ def ease(t):
     return (1 - math.cos(math.pi * t)) / 2
 
 
-def blend(start, end, t):
+def blend(start, end, t, end_hue=False):
     """The color `t` (0..1) of the way from `start` to `end`: hue the shortest way around
     the circle, saturation and value each on their own. A grey end takes the other's hue,
-    and black also its saturation, so white or black to a color only fades."""
+    and black also its saturation, so white or black to a color only fades.
+    With `end_hue`, the hue is the end's all the way: only saturation and value move."""
     (h0, s0, v0), (h1, s1, v1) = (colorsys.rgb_to_hsv(*(c / 255 for c in rgb)) for rgb in (start, end))
     if v0 == 0:
         h0, s0 = h1, s1
@@ -34,6 +35,8 @@ def blend(start, end, t):
         h0 = h1
     if s1 == 0:
         h1 = h0
+    if end_hue:
+        h0 = h1
     turn = (h1 - h0 + 0.5) % 1 - 0.5
     rgb = colorsys.hsv_to_rgb((h0 + turn * t) % 1, s0 + (s1 - s0) * t, v0 + (v1 - v0) * t)
     return tuple(round(c * 255) for c in rgb)
@@ -43,15 +46,27 @@ def blend(start, end, t):
 class Transition:
     """A transition under way: from the color shown when it `began` (seconds) to a target.
     Colors are before brightness, so a brightness change applies on top without restarting it.
-    The target is given at each frame, so it may move."""
+    The target is given at each frame, so it may move. Going `to_aurora`, the hue is the live
+    Aurora hue all along, which starts at the hue shown (see entry_hue): only saturation and
+    value move, so the hue keeps turning and never takes a short cut against the moving target."""
     start: tuple
     began: float
+    to_aurora: bool = False
 
     def color(self, target, now):
-        return blend(self.start, target, ease(min(1.0, (now - self.began) / TRANSITION)))
+        return blend(self.start, target, ease(min(1.0, (now - self.began) / TRANSITION)), self.to_aurora)
 
     def done(self, now):
         return now - self.began >= TRANSITION
+
+
+def entry_hue(shown):
+    """The hue (degrees) Aurora starts turning from when entered while `shown` is on the keyboard
+    (before brightness), so it starts without a jump; None for black, grey or nothing shown yet."""
+    if shown is None:
+        return None
+    hue, sat, value = colorsys.rgb_to_hsv(*(c / 255 for c in shown))
+    return hue * 360 if sat and value else None
 
 
 def _look(settings):
@@ -63,20 +78,13 @@ def changes_look(old, new):
     return _look(old) != _look(new)
 
 
-_FADING = {Mode.SOLID, Mode.OFF}  # Off is black, so to or from it is a brightness fade, hue unchanged
-
-
-def _has_transition(old, new):
-    return old.mode in _FADING and new.mode in _FADING
-
-
 def transition_after(current, old, new, wanted, shown, now):
     """The transition once the settings go from `old` to `new`; `current` is the one under way
     or None, `wanted` whether the change asks for one, `shown` the color shown (before brightness).
     A change that keeps the look, such as brightness, keeps `current`."""
     if not changes_look(old, new):
         return current
-    return Transition(shown, now) if wanted and _has_transition(old, new) else None
+    return Transition(shown, now, new.mode == Mode.AURORA) if wanted else None
 
 
 def target_color(settings, hue):

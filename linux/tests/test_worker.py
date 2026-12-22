@@ -1,7 +1,8 @@
 import threading
 import unittest
 
-from legion_kbd_rgb.model import Mode, Settings
+from legion_kbd_rgb.model import Mode, Settings, hsv
+from legion_kbd_rgb.phase import AuroraPhase
 from legion_kbd_rgb.worker import LightingWorker
 
 
@@ -247,6 +248,65 @@ class TransitionTests(unittest.TestCase):
     def test_off_without_a_transition_is_black_at_once(self):
         self.apply(Settings(Mode.OFF, solid=RED), frames=1)
         self.assertEqual(self.lamp.colors[-1], (0, 0, 0))
+
+
+class AuroraTransitionTests(unittest.TestCase):
+    """Into and out of Aurora; the phase runs on the same fake clock as the worker."""
+    def setUp(self):
+        self.now = 10.0
+        self.lamp = FakeLamp()
+        self.phase = AuroraPhase(clock=lambda: self.now)
+        self.w = LightingWorker(self.lamp, phase=self.phase, clock=lambda: self.now)
+        self.w.start()
+        self.addCleanup(self.w.stop)
+        self.w.apply(Settings(Mode.SOLID, solid=BLUE))
+        self.assertTrue(wait_for_color(self.lamp, BLUE))
+
+    apply = TransitionTests.apply
+
+    def test_solid_to_aurora_starts_turning_from_the_solid_hue(self):
+        self.apply(Settings(Mode.AURORA, cycle=8), transition=True)
+        self.assertEqual(self.lamp.colors[-1], BLUE)
+        self.now = 11.0
+        self.assertTrue(wait_for_color(self.lamp, hsv(285)))
+
+    def test_the_osd_sees_the_new_phase_as_soon_as_aurora_is_applied(self):
+        self.w.apply(Settings(Mode.AURORA, cycle=8), transition=True)
+        self.assertAlmostEqual(self.phase.advance(8), 240.0)
+
+    def test_off_to_aurora_fades_in_while_the_hue_turns(self):
+        self.apply(Settings(Mode.OFF), frames=1)
+        self.phase.start_at(0.0)
+        self.apply(Settings(Mode.AURORA, cycle=16), transition=True)
+        self.assertEqual(self.lamp.colors[-1], (0, 0, 0))
+        self.now = 10.5
+        self.assertTrue(wait_for_color(self.lamp, (127, 23, 0)))  # hsv(11.25) at about half
+        self.now = 11.0
+        self.assertTrue(wait_for_color(self.lamp, hsv(22.5)))
+
+    def in_aurora_at_45(self):
+        self.apply(Settings(Mode.AURORA, cycle=8), frames=1)
+        self.phase.start_at(0.0)
+        self.now = 11.0
+        self.assertTrue(wait_for_color(self.lamp, hsv(45)))
+
+    def test_aurora_to_solid_freezes_the_hue_and_moves_to_the_color(self):
+        self.in_aurora_at_45()
+        self.apply(Settings(Mode.SOLID, solid=BLUE), transition=True)
+        self.assertEqual(self.lamp.colors[-1], hsv(45))
+        self.now = 11.5
+        self.assertTrue(wait_for_color(self.lamp, (255, 0, 160)))  # 45° to 240° the short way, past red
+        self.now = 12.0
+        self.assertTrue(wait_for_color(self.lamp, BLUE))
+
+    def test_aurora_to_off_freezes_the_hue_and_fades_it_to_black(self):
+        self.in_aurora_at_45()
+        self.apply(Settings(Mode.OFF), transition=True)
+        self.assertEqual(self.lamp.colors[-1], hsv(45))
+        self.now = 11.5
+        self.assertTrue(wait_for_color(self.lamp, (128, 96, 0)))
+        self.now = 12.0
+        self.assertTrue(wait_for_color(self.lamp, (0, 0, 0)))
 
 
 if __name__ == "__main__":
