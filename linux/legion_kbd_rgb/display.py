@@ -10,8 +10,8 @@ class Display:
         self._ticker = QTimer(parent, interval=30)
         self._ticker.timeout.connect(tick)
 
-    def render(self, s, transition=False):
-        self.lighting.apply(s, transition)
+    def render(self, s, *, transition):
+        self.lighting.apply(s, transition=transition)
         self.tray.show(s)
 
     def show_mode(self, s):

@@ -15,8 +15,8 @@ class TransitionView(RecordingView):
         super().__init__()
         self.transitions = []
 
-    def render(self, s, transition=False):
-        super().render(s)
+    def render(self, s, *, transition):
+        super().render(s, transition=transition)
         self.transitions.append(transition)
 
 
@@ -94,7 +94,7 @@ class OffTransitionTest(unittest.TestCase):
         self.assertEqual(self.last(), ((Mode.OFF, RED, 50), True))
 
     def test_off_from_the_tray_has_one(self):
-        self.c.apply(Mode.OFF)
+        self.c.apply(Mode.OFF, transition=True)
         self.assertEqual(self.last(), ((Mode.OFF, RED, 50), True))
 
     def test_solid_from_the_cli_has_one(self):

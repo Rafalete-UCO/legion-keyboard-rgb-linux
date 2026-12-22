@@ -1,9 +1,9 @@
 """One lighting frame, as pure functions: what color to send and how long to wait. No threads, no I/O."""
 import colorsys
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-from .model import Mode, dim, hsv
+from .model import Mode, Settings, dim, hsv
 
 FRAME = 1 / 30
 REFRESH = 5.0  # re-apply static modes: the firmware may take the keyboard back
@@ -46,15 +46,15 @@ def blend(start, end, t, end_hue=False):
 class Transition:
     """A transition under way: from the color shown when it `began` (seconds) to a target.
     Colors are before brightness, so a brightness change applies on top without restarting it.
-    The target is given at each frame, so it may move. Going `to_aurora`, the hue is the live
-    Aurora hue all along, which starts at the hue shown (see entry_hue): only saturation and
-    value move, so the hue keeps turning and never takes a short cut against the moving target."""
+    The target is given at each frame, so it may move. With `end_hue` (going to Aurora), the hue
+    is the target's, the live Aurora hue, all along; that starts at the hue shown (see entry_hue),
+    so only saturation and value move and the hue never takes a short cut against the moving target."""
     start: tuple
     began: float
-    to_aurora: bool = False
+    end_hue: bool = False
 
     def color(self, target, now):
-        return blend(self.start, target, ease(min(1.0, (now - self.began) / TRANSITION)), self.to_aurora)
+        return blend(self.start, target, ease(min(1.0, (now - self.began) / TRANSITION)), self.end_hue)
 
     def done(self, now):
         return now - self.began >= TRANSITION
@@ -62,9 +62,7 @@ class Transition:
 
 def entry_hue(shown):
     """The hue (degrees) Aurora starts turning from when entered while `shown` is on the keyboard
-    (before brightness), so it starts without a jump; None for black, grey or nothing shown yet."""
-    if shown is None:
-        return None
+    (before brightness), so it starts without a jump; None for black or grey."""
     hue, sat, value = colorsys.rgb_to_hsv(*(c / 255 for c in shown))
     return hue * 360 if sat and value else None
 
@@ -78,15 +76,6 @@ def changes_look(old, new):
     return _look(old) != _look(new)
 
 
-def transition_after(current, old, new, wanted, shown, now):
-    """The transition once the settings go from `old` to `new`; `current` is the one under way
-    or None, `wanted` whether the change asks for one, `shown` the color shown (before brightness).
-    A change that keeps the look, such as brightness, keeps `current`."""
-    if not changes_look(old, new):
-        return current
-    return Transition(shown, now, new.mode == Mode.AURORA) if wanted else None
-
-
 def target_color(settings, hue):
     """The color to show for `settings`, before brightness; `hue` is the current Aurora hue."""
     if settings.mode == Mode.AURORA:
@@ -96,9 +85,36 @@ def target_color(settings, hue):
     return settings.solid
 
 
-def color_for(settings, hue):
-    """The color to send for `settings`, brightness applied; `hue` is the current Aurora hue."""
-    return dim(target_color(settings, hue), settings.brightness)
+@dataclass(frozen=True)
+class FrameState:
+    """What the keyboard is asked to show: the settings last requested and the transition, if any,
+    that takes it there. `hue` below is always the current Aurora hue."""
+    settings: Settings = field(default_factory=lambda: Settings(Mode.OFF))
+    transition: Transition = None
+
+    def transitioning(self, now):
+        return self.transition is not None and not self.transition.done(now)
+
+    def color(self, hue, now):
+        """The color shown at `now`, before brightness."""
+        target = target_color(self.settings, hue)
+        return self.transition.color(target, now) if self.transitioning(now) else target
+
+    def change(self, settings, hue, now, *, transition):
+        """The state once `settings` are requested at `now`. A change of look, with `transition`,
+        starts one from the color shown at that moment; without, it shows at once. A change that
+        keeps the look, such as brightness, keeps the transition under way."""
+        if not changes_look(self.settings, settings):
+            return FrameState(settings, self.transition if self.transitioning(now) else None)
+        if not transition:
+            return FrameState(settings)
+        return FrameState(settings, Transition(self.color(hue, now), now, settings.mode == Mode.AURORA))
+
+
+def step(state, hue, now):
+    """One frame of `state` at `now`: the color to send, brightness applied, and whether
+    a transition is still under way."""
+    return dim(state.color(hue, now), state.settings.brightness), state.transitioning(now)
 
 
 def wait_after(mode, failures, transitioning=False):
