@@ -380,7 +380,7 @@ python -m unittest discover -s tests -t .     # tests, no hardware needed
 | `worker.py`, `lamp.py` | Lighting thread and LampArray output |
 | `controllers.py` | The table of supported keyboard controllers (USB IDs, verified or not); the udev rule and `firmware_mode.py` keep a copy that tests check |
 | `session_end.py` | `hand-back`: run by systemd after the daemon stops, returns the keyboard if the daemon could not |
-| `firmware_mode.py` | Privileged firmware helper, and `hand-back` for the shutdown unit |
+| `firmware_mode.py` | Privileged firmware helper, and `hand-back` for the shutdown unit; also the HID report descriptor parser that `probe` and the daemon use |
 | `osd.py`, `osd.qml` | On-screen panel |
 | `layershell.py` | Asks the compositor whether it offers layer-shell; without it the panel is never shown |
 | `qml_load.py` | Loads a QML window, with one actionable error when a QML module is missing |
