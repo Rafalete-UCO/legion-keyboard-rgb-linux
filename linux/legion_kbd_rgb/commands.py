@@ -1,7 +1,7 @@
 """The one table of commands, shared by the CLI and the daemon's socket. Pure: no Qt."""
 from dataclasses import dataclass
 
-from .model import Mode, clamp_cycle, hex_of, parse_hex
+from .model import ROLES, Mode, NoWallpaperScheme, clamp_cycle, hex_of, parse_hex
 
 
 class CommandError(ValueError):
@@ -21,6 +21,22 @@ def _color(text):
         raise CommandError(f"bad color {text!r}") from e
 
 
+@dataclass(frozen=True)
+class FollowWallpaper:
+    role: str = None  # None: the last role chosen
+
+
+def _solid(first, *rest):
+    """'#RRGGBB', 'wallpaper' or 'wallpaper ROLE'."""
+    if first != "wallpaper":
+        if rest:
+            raise CommandError("too many arguments for solid")
+        return _color(first)
+    if rest and rest[0] not in ROLES:
+        raise CommandError(f"unknown role {rest[0]!r}, expected one of {', '.join(ROLES)}")
+    return FollowWallpaper(rest[0] if rest else None)
+
+
 def _seconds(text):
     try:
         return clamp_cycle(text)
@@ -36,10 +52,10 @@ def _brightness(text):
         raise CommandError(f"bad brightness {text!r}") from e
 
 
-# name -> converter for the optional argument (None: takes no argument)
+# name -> (converter for the optional arguments, most arguments); (None, 0): takes no argument
 _ARGUMENTS = {
-    "next": None, "off": None, "pick": None, "status": None, "quit": None,
-    "solid": _color, "aurora": _seconds, "brightness": _brightness,
+    "next": (None, 0), "off": (None, 0), "pick": (None, 0), "status": (None, 0), "quit": (None, 0),
+    "solid": (_solid, 2), "aurora": (_seconds, 1), "brightness": (_brightness, 1),
 }
 
 
@@ -54,10 +70,10 @@ def parse(line):
     name, args = words[0], words[1:]
     if name not in _ARGUMENTS:
         raise CommandError(f"unknown command {name}")
-    convert = _ARGUMENTS[name]
-    if len(args) > (convert is not None):
+    convert, most = _ARGUMENTS[name]
+    if len(args) > most:
         raise CommandError(f"too many arguments for {name}")
-    return Action(name, convert(args[0]) if args else None)
+    return Action(name, convert(*args) if args else None)
 
 
 def run(action, controller, quit=lambda: None):
@@ -68,6 +84,11 @@ def run(action, controller, quit=lambda: None):
             c.next()
         case "off":
             c.apply(Mode.OFF)
+        case "solid" if isinstance(arg, FollowWallpaper):
+            try:
+                c.follow_wallpaper(arg.role)
+            except NoWallpaperScheme:
+                raise CommandError("no wallpaper scheme found") from None
         case "solid":
             c.set_solid(arg or s.solid)
         case "pick":
@@ -83,7 +104,8 @@ def run(action, controller, quit=lambda: None):
             relative, percent = arg
             c.set_brightness((s.brightness if relative else 0) + percent)
         case "status":
-            return f"{s.mode.name.lower()} color={hex_of(s.solid)} cycle={s.cycle}s brightness={s.brightness}%"
+            following = f" wallpaper={s.role}" if s.following else ""
+            return f"{s.mode.name.lower()} color={hex_of(s.solid)} cycle={s.cycle}s brightness={s.brightness}%{following}"
         case "quit":
             quit()
 

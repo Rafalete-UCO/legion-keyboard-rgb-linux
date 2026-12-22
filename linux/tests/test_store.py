@@ -21,7 +21,7 @@ class FileSettingsStoreTest(unittest.TestCase):
         self.store.save(s)
         self.assertEqual(self.store.load(), s)
         self.assertEqual(self.file.read_text(),
-                         '{"mode": 1, "solid": "#010203", "cycle": 5, "brightness": 40}\n')
+                         '{"mode": 1, "solid": "#010203", "cycle": 5, "brightness": 40, "following": false, "role": "primary"}\n')
         self.assertFalse(self.file.with_suffix(".tmp").exists())
 
     def test_state_from_older_version(self):
@@ -29,9 +29,20 @@ class FileSettingsStoreTest(unittest.TestCase):
         self.file.write_text('{"mode": 1, "solid": "#010203", "cycle": 3}')
         self.assertEqual(self.store.load(), Settings(Mode.SOLID, (1, 2, 3), 3, 100))
 
+    def test_following_the_wallpaper_and_the_role_survive_a_restart(self):
+        s = Settings(Mode.AURORA, (1, 2, 3), 5, 40, following=True, role="tertiary")
+        self.store.save(s)
+        self.assertEqual(self.store.load(), s)
+
+    def test_state_from_before_following_the_wallpaper(self):
+        self.file.parent.mkdir()
+        self.file.write_text('{"mode": 1, "solid": "#010203", "cycle": 3, "brightness": 40}')
+        loaded = self.store.load()
+        self.assertEqual((loaded.following, loaded.role), (False, "primary"))
+
     def test_bad_state_falls_back(self):
         self.file.parent.mkdir()
-        for text in ("", "[]", '{"mode": 9, "solid": "#000000", "cycle": 3}', '{"mode":1,"solid":5,"cycle":3}'):
+        for text in ("", "[]", '{"mode": 1, "solid": "#010203", "cycle": 3, "role": "accent"}', '{"mode": 9, "solid": "#000000", "cycle": 3}', '{"mode":1,"solid":5,"cycle":3}'):
             self.file.write_text(text)
             self.assertEqual(self.store.load(), Settings())
 
