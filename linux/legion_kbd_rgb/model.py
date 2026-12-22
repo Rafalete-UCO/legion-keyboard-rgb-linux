@@ -11,6 +11,9 @@ DEFAULT_SOLID = (0x58, 0x05, 0xFF)  # firmware default of the Legion 5 15AHP11
 MIN_CYCLE, MAX_CYCLE, DEFAULT_CYCLE = 2, 20, 8  # Aurora: seconds per color cycle
 MIN_BRIGHTNESS, MAX_BRIGHTNESS, BRIGHTNESS_STEP = 10, 100, 10  # percent
 
+ROLES = ("primary", "secondary", "tertiary")  # roles of the wallpaper scheme, see GLOSSARY.md
+GREY_SATURATION = 0.05    # a role below this has no real hue: show white (ADR 0002)
+
 HOLD_THRESHOLD = 0.4      # shorter press = tap (next mode)
 SPEED_STEP = 0.35         # while holding in Aurora, move one step this often
 MAX_HOLD = 30.0           # give up if the release never arrives
@@ -55,6 +58,12 @@ def dim(rgb, brightness):
     return tuple(max(1, round(c * brightness / 100)) if c else 0 for c in rgb)
 
 
+def wallpaper_color(rgb):
+    """The keyboard color for a role of the wallpaper scheme: its hue at full saturation (ADR 0002)."""
+    hue, sat = hue_sat_of(rgb)
+    return (255, 255, 255) if sat < GREY_SATURATION else hsv(hue)
+
+
 def clamp_cycle(seconds):
     return max(MIN_CYCLE, min(MAX_CYCLE, int(seconds)))
 
@@ -65,6 +74,12 @@ class Settings:
     solid: tuple = DEFAULT_SOLID
     cycle: int = DEFAULT_CYCLE
     brightness: int = MAX_BRIGHTNESS
+    following: bool = False  # following the wallpaper: Solid takes its color from `role`
+    role: str = ROLES[0]
+
+
+class NoWallpaperScheme(Exception):
+    pass
 
 
 NEXT_DEBOUNCE = 0.8  # seconds
@@ -76,10 +91,12 @@ class Controller:
     Tap: next mode. Hold: open the color wheel in Solid, step the speed in Aurora.
     `view` receives render(settings), show_mode(settings), show_adjust(settings),
     show_brightness(settings), open_picker(settings) and set_ticking(bool); while ticking, tick() must be called about every 30 ms.
+    `scheme` is a scheme source (see scheme.py), or None when there is none.
     """
 
-    def __init__(self, store, view, clock=time.monotonic):
+    def __init__(self, store, view, clock=time.monotonic, scheme=None):
         self.store = store
+        self.scheme = scheme
         self.settings = store.load()
         self.view = view
         self.clock = clock
@@ -122,6 +139,17 @@ class Controller:
 
     def set_solid(self, rgb):
         self.settings.solid = tuple(rgb)
+        self.apply(Mode.SOLID)
+
+    def follow_wallpaper(self, role=None):
+        """Switch to Solid following the wallpaper, with `role` or the last one chosen.
+        Raises NoWallpaperScheme, changing nothing, when there is no wallpaper scheme."""
+        role = role or self.settings.role
+        scheme = self.scheme.colors() if self.scheme is not None else None
+        if scheme is None:
+            raise NoWallpaperScheme
+        s = self.settings
+        s.following, s.role, s.solid = True, role, wallpaper_color(scheme[role])
         self.apply(Mode.SOLID)
 
     def open_wheel(self):
