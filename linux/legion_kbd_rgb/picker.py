@@ -1,9 +1,8 @@
 """Color wheel: hue around the circle, saturation from the white center to the edge."""
 import math
 import string
-from pathlib import Path
 
-from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QUrl, Signal, Slot
+from PySide6.QtCore import QObject, QPointF, QRectF, Qt, Signal, Slot
 from PySide6.QtGui import (QColor, QConicalGradient, QGuiApplication, QKeySequence, QLinearGradient, QPainter,
                            QPen, QRadialGradient)
 from PySide6.QtQml import QQmlApplicationEngine, qmlRegisterType
@@ -11,6 +10,7 @@ from PySide6.QtQuick import QQuickPaintedItem
 
 from .model import (BRIGHTNESS_STEP, DEFAULT_SOLID, MAX_BRIGHTNESS, MIN_BRIGHTNESS, clamp_brightness, hex_of, hsv,
                     hue_sat_of, parse_hex)
+from .qml_load import load_window
 from .draw import (add_hue_stops, draw_box, draw_brightness_slider, draw_dot, draw_marker, draw_panel_background,
                    draw_text, font, text_width, white)
 
@@ -217,10 +217,7 @@ class Picker(QObject):
         self._on_cancel = on_cancel
         qmlRegisterType(Wheel, "LegionKbdRgb", 1, 0, "Wheel")
         self._engine = QQmlApplicationEngine(self)
-        self._engine.load(QUrl.fromLocalFile(str(Path(__file__).with_name("picker.qml"))))
-        if not self._engine.rootObjects():
-            raise RuntimeError("could not create the color wheel window")
-        self._window = self._engine.rootObjects()[0]
+        self._window = load_window(self._engine, "picker.qml", "the color wheel window")
         self._wheel = self._window.findChild(Wheel, "wheel")
         self._wheel.picked.connect(on_pick)
         self._wheel.dimmed.connect(on_dim)

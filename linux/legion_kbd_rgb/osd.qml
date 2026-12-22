@@ -13,7 +13,10 @@ Window {
     LayerShell.Window.anchors: LayerShell.Window.AnchorBottom
     LayerShell.Window.margins.bottom: 32
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
-    LayerShell.Window.activateOnShow: false
-    LayerShell.Window.wantsToBeOnActiveScreen: true
+    // Newer layer-shell-qt only (Debian 13 has 6.3.4 without them): set if present.
+    Component.onCompleted: {
+        try { LayerShell.Window.activateOnShow = false } catch (e) {}
+        try { LayerShell.Window.wantsToBeOnActiveScreen = true } catch (e) {}
+    }
     Panel { objectName: "panel"; anchors.fill: parent }
 }
