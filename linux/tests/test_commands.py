@@ -14,7 +14,7 @@ class View:
     def show_mode(self, s): pass
     def show_adjust(self, s): pass
     def show_brightness(self, s): pass
-    def open_picker(self, s, swatches=None): self.opened += 1
+    def open_picker(self, s, swatches=None, hues=None): self.opened += 1
     def set_ticking(self, on): pass
 
 

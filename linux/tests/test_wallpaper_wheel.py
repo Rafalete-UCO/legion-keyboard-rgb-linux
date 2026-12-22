@@ -10,11 +10,12 @@ from tests.test_commands import PASTEL, RecordingView
 class SwatchView(RecordingView):
     def __init__(self):
         super().__init__()
-        self.swatches = []
+        self.swatches, self.hues = [], []
 
-    def open_picker(self, s, swatches=None):
+    def open_picker(self, s, swatches=None, hues=None):
         super().open_picker(s)
         self.swatches.append(swatches)
+        self.hues.append(hues)
 
 
 class WheelSwatchesTest(unittest.TestCase):

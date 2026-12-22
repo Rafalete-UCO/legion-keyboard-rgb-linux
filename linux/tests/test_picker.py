@@ -1,4 +1,24 @@
+import os
 import unittest
+from unittest import mock
+
+PURE = {"primary": (255, 0, 0), "secondary": (0, 255, 0), "tertiary": (0, 0, 255)}
+HALF = {"primary": (255, 127, 127), "secondary": (127, 255, 127), "tertiary": (127, 127, 255)}
+
+
+def qt_app():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtGui import QGuiApplication
+    return QGuiApplication.instance() or QGuiApplication([])
+
+
+def press(wheel, x, y):
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    at = QPointF(x, y)
+    wheel.mousePressEvent(QMouseEvent(QEvent.Type.MouseButtonPress, at, at, Qt.MouseButton.LeftButton,
+                                      Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier))
+    wheel.mouseReleaseEvent(None)
 
 
 class WheelTest(unittest.TestCase):
@@ -19,6 +39,76 @@ class SliderTest(unittest.TestCase):
         left, right = SLIDER.left(), SLIDER.right()
         self.assertEqual([brightness_at(x) for x in (left - 50, left, right - 1, right + 50)], [10, 10, 100, 100])
         self.assertEqual(brightness_at((left + right) / 2) % 5, 0)
+
+
+class WallpaperSaturationSliderTest(unittest.TestCase):
+    """The wallpaper saturation slider under the Wallpaper swatches."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = qt_app()
+
+    def wheel(self, swatches=PURE, saturation=100):
+        from legion_kbd_rgb.picker import Wheel
+        wheel = Wheel()
+        wheel.show_swatches(swatches, PURE if swatches else None)
+        wheel.show_wallpaper_saturation(saturation)
+        self.reported = []
+        wheel.saturated.connect(self.reported.append)
+        return wheel
+
+    def test_steps_and_ends(self):
+        from legion_kbd_rgb.picker import SATURATION_SLIDER, wallpaper_saturation_at
+        left, right = SATURATION_SLIDER.left(), SATURATION_SLIDER.right()
+        self.assertEqual([wallpaper_saturation_at(x) for x in (left - 50, left, right - 1, right + 50)],
+                         [0, 0, 100, 100])
+        self.assertEqual(wallpaper_saturation_at((left + right) / 2), 50)
+
+    def test_clicking_it_reports_the_new_value(self):
+        from legion_kbd_rgb.picker import SATURATION_SLIDER
+        wheel = self.wheel()
+        press(wheel, SATURATION_SLIDER.center().x(), SATURATION_SLIDER.center().y())
+        self.assertEqual(self.reported, [50])
+        self.assertEqual(wheel.wallpaper_saturation, 50)
+
+    def test_there_is_none_without_a_scheme(self):
+        from legion_kbd_rgb.picker import SATURATION_SLIDER
+        wheel = self.wheel(swatches=None)
+        press(wheel, SATURATION_SLIDER.center().x(), SATURATION_SLIDER.center().y())
+        self.assertEqual(self.reported, [])
+
+    def test_the_panel_grows_to_fit_it(self):
+        from legion_kbd_rgb.picker import SATURATION_SLIDER, SIZE
+        self.assertEqual(self.wheel(swatches=None).height(), SIZE[1])
+        self.assertGreater(self.wheel().height(), SATURATION_SLIDER.bottom() + 60)
+
+    def test_the_chosen_swatch_takes_its_new_color(self):
+        from legion_kbd_rgb.model import Role
+        from legion_kbd_rgb.picker import swatch_centers
+        wheel = self.wheel()
+        at = swatch_centers()[1]
+        press(wheel, at.x(), at.y())
+        wheel.show_swatches(HALF)
+        self.assertEqual((wheel.rgb, wheel.role), ((127, 255, 127), Role.SECONDARY))
+
+    def test_enter_hands_back_the_value_and_moving_it_reports_the_chosen_role(self):
+        from legion_kbd_rgb.model import Role
+        from legion_kbd_rgb.picker import SATURATION_SLIDER, Picker, Wheel, swatch_centers
+        wheel = Wheel()
+        window = mock.MagicMock()
+        window.findChild.return_value = wheel
+        window.isVisible.return_value = False
+        saturated, accepted = [], []
+        with mock.patch("legion_kbd_rgb.picker.load_window", return_value=window):
+            picker = Picker(lambda rgb: None, lambda p: None, lambda *a: accepted.append(a), lambda: None,
+                            on_saturate=lambda *a: saturated.append(a))
+        picker.open((1, 2, 3), 70, PURE, None, 100, PURE)
+        at = swatch_centers()[2]
+        press(wheel, at.x(), at.y())
+        press(wheel, SATURATION_SLIDER.center().x(), SATURATION_SLIDER.center().y())
+        self.assertEqual(saturated, [(50, Role.TERTIARY)])
+        wheel.accept()
+        self.assertEqual(accepted, [((0, 0, 255), 70, Role.TERTIARY, 50)])
 
 
 class HexEntryTest(unittest.TestCase):
