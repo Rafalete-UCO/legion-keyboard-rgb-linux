@@ -311,7 +311,7 @@ legion-kbd-rgb hand-back         return the keyboard to the firmware if the daem
 
 Quote colors in the shell: `legion-kbd-rgb solid '#FF8800'`.
 
-`solid wallpaper` reads the wallpaper scheme that [Caelestia](https://github.com/caelestia-dots/shell) writes to `$XDG_STATE_HOME/caelestia/scheme.json` (by default `~/.local/state/caelestia/scheme.json`). The keyboard shows the role's hue at full saturation, because the scheme's pastel colors look almost white on the LEDs; a role that is nearly grey shows white. Brightness does not change. Without that file the command answers `no wallpaper scheme found`, and `status` ends in `wallpaper=<role>` while Solid follows the wallpaper.
+`solid wallpaper` reads the wallpaper scheme that [Caelestia](https://github.com/caelestia-dots/shell) writes to `$XDG_STATE_HOME/caelestia/scheme.json` (by default `~/.local/state/caelestia/scheme.json`). The keyboard shows the role's hue at full saturation, because the scheme's pastel colors look almost white on the LEDs; a role that is nearly grey shows white. Brightness does not change. While Solid follows the wallpaper, a new wallpaper changes the keyboard by itself, without the on-screen display; in Aurora or Off the mode stays and the new color is there the next time you switch to Solid. If the file goes missing or is corrupt, the keyboard keeps its last color and picks up the next scheme Caelestia writes. Without that file the command answers `no wallpaper scheme found`, and `status` ends in `wallpaper=<role>` while Solid follows the wallpaper.
 
 `legion-kbd-rgb probe` lists every ITE (`048D`) HID interface with what it declares: whether it is a LampArray, its feature report sizes, whether it has the 960-byte report 7 used by the firmware switch, whether the controller is in the supported table and, for a LampArray, the udev rule that grants access to it. It only reads `/sys`: it opens no device, needs neither root nor the daemon, and its output can be pasted into an issue.
 
@@ -382,6 +382,7 @@ python -m unittest discover -s tests -t .     # tests, no hardware needed
 | `control_socket.py` | Unix socket that receives commands for the daemon |
 | `store.py` | Where settings are saved |
 | `scheme.py` | Scheme sources: reads the wallpaper scheme (Caelestia's `scheme.json`) |
+| `scheme_watch.py` | Tells the controller when the wallpaper scheme file changes |
 | `frame.py`, `phase.py` | Pure lighting math; the shared Aurora hue |
 | `worker.py`, `lamp.py` | Lighting thread and LampArray output |
 | `controllers.py` | The table of supported keyboard controllers (USB IDs, verified or not); the udev rule and `firmware_mode.py` keep a copy that tests check |

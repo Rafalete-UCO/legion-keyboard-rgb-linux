@@ -16,6 +16,7 @@ from .model import MODE_LABELS, Controller
 from .osd import Osd
 from .picker import Picker
 from .scheme import CaelestiaScheme, default_caelestia_file
+from .scheme_watch import SchemeWatcher
 from .store import FileSettingsStore, default_state_file
 from .suspend import ResumeWatcher
 from .tray import Tray
@@ -28,8 +29,9 @@ class Daemon(QObject):
     def __init__(self, socket_path):
         super().__init__()
         self.worker = LightingWorker()
+        scheme_file = default_caelestia_file()
         self.controller = controller = Controller(FileSettingsStore(default_state_file()), None,
-                                                  scheme=CaelestiaScheme(default_caelestia_file()))
+                                                  scheme=CaelestiaScheme(scheme_file))
         self.tray = Tray(controller, self)
         self.osd = Osd(self, self.worker.phase)
         self.picker = Picker(controller.preview_solid, controller.preview_brightness,
@@ -38,6 +40,7 @@ class Daemon(QObject):
         self.socket = ControlSocket(socket_path, controller,
                                     lambda: QTimer.singleShot(0, QApplication.quit), self)
         self._resume = ResumeWatcher(self.worker.reapply, self)
+        self._scheme_watch = SchemeWatcher(scheme_file, controller.scheme_changed, self)
         self.hotkey = ShortcutKeeper(controller.press, controller.release, self.osd.set_hold_hints, parent=self)
         self.hotkey.start()
 
