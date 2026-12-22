@@ -40,6 +40,13 @@ class AfterStopTests(unittest.TestCase):
             after_stop(stopped("exited", "0"), lamp)
         self.assertEqual(lamp.handed_back, 0)
 
+    def test_a_daemon_that_could_not_start_is_not_logged_twice(self):
+        # Exit 78 is a missing QML module, found before the daemon ever wrote to the keyboard.
+        lamp = FakeLamp()
+        with self.assertNoLogs("legion_kbd_rgb.session_end", "WARNING"):
+            after_stop(stopped("exited", "78", "exit-code"), lamp)
+        self.assertEqual(lamp.handed_back, 0)
+
     def test_a_crash_also_returns_the_keyboard(self):
         lamp = FakeLamp()
         with self.assertLogs("legion_kbd_rgb.session_end", "WARNING") as logs:

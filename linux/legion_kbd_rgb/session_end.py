@@ -9,6 +9,9 @@ import logging
 log = logging.getLogger(__name__)
 
 WAYLAND_LOSS = "255"  # Qt's exit(-1)
+# The daemon's EX_CONFIG: it failed loading its QML windows, which happens in Daemon.__init__ before the
+# lighting worker starts, so it never wrote to the keyboard and there is nothing to hand back.
+NEVER_STARTED = "78"
 
 
 def _reason(env):
@@ -22,6 +25,8 @@ def _reason(env):
 def after_stop(env, lamp):
     if env.get("EXIT_CODE") == "exited" and env.get("EXIT_STATUS") == "0":
         return  # a clean stop: the daemon has already handed the keyboard back
+    if env.get("EXIT_CODE") == "exited" and env.get("EXIT_STATUS") == NEVER_STARTED:
+        return  # the daemon already logged why it could not start; a second warning would be noise
     reason = _reason(env)
     try:
         lamp.hand_back()
