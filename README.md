@@ -6,7 +6,7 @@ Keyboard backlight (RGB) control for the **Lenovo Legion 5 15AHP11** (machine ty
 
 This is a fork of [nodi-inc/utils-legion-keyboard-rgb](https://github.com/nodi-inc/utils-legion-keyboard-rgb), a Windows application. The Linux version in [`linux/`](linux) is a new implementation with the same look and behavior, plus a color wheel and a command line. The original Windows code is still here, with its documentation in [WINDOWS.md](WINDOWS.md).
 
-**Contents:** [How to use](#how-to-use) · [Compatibility](#compatibility) · [Installation](#installation) · [Command line](#command-line) · [Troubleshooting](#troubleshooting) · [How it works](#how-it-works) · [Development](#development)
+**Contents:** [How to use](#how-to-use) · [Compatibility](#compatibility) · [Try it on another Legion](#try-it-on-another-legion) · [Installation](#installation) · [Command line](#command-line) · [Troubleshooting](#troubleshooting) · [How it works](#how-it-works) · [Development](#development)
 
 ## How to use
 
@@ -89,7 +89,7 @@ The mode, color, speed and brightness are saved on every change and restored at 
 | Status | Hardware |
 |---|---|
 | ✅ Verified | Lenovo **Legion 5 15AHP11** (83Q7), keyboard controller **ITE `048D:C615`**, single-zone RGB |
-| ❔ Untested | Other ITE keyboards with a HID LampArray interface. They need changes to the udev rule, and possibly to the firmware helper. |
+| ❔ Untested | Other ITE keyboards with a HID LampArray interface. Only `C615` has been checked. You can [try yours](#try-it-on-another-legion) and report what happens. |
 | ❌ Not supported | Older 4-zone Legion keyboards. Use [L5P-Keyboard-RGB](https://github.com/4JX/L5P-Keyboard-RGB) or [LegionAura](https://github.com/Nivedck/LegionAura). |
 
 Check yours with `lsusb -d 048d:` (`lsusb` is in the `usbutils` package, which a minimal install may lack).
@@ -107,6 +107,66 @@ Only Wayland sessions are supported. The service does not start under X11.
 "Layer" means a layer-shell surface above other windows, without taking focus. On GNOME there is no visual feedback when you change mode except the keyboard itself.
 
 On Debian 13 the layer-shell-qt version is old (6.3.4). It works, but without two optional behaviors of newer versions: the panel is not activated on show and may not follow the active monitor.
+
+## Try it on another Legion
+
+Only `048D:C615` has been checked. Another controller may work fully, only in part or not at all. If yours is a single-zone RGB keyboard, this is how to find out. Whatever the result, please [open a "My Legion" issue](https://github.com/Rafalete-UCO/legion-keyboard-rgb-linux/issues/new?template=my-legion.yml).
+
+> [!WARNING]
+> **Never edit the report sizes in the code.** A report of the wrong length can put the controller into its firmware upgrade mode (see [How it works](#how-it-works)). The firmware helper refuses to send its report to a device that does not declare report 7 as 960 bytes, but the daemon does **not** check the sizes of the LampArray reports, so check them yourself in step 2.
+
+### 1. Check the controller
+
+```sh
+lsusb -d 048d:
+```
+
+`048d:c615` is already supported: just [install](#installation). For another ID, continue. If nothing is listed, this program has nothing to talk to.
+
+### 2. Run `probe`
+
+It only reads `/sys`, so it needs no installation and no root:
+
+```sh
+git clone https://github.com/Rafalete-UCO/legion-keyboard-rgb-linux.git
+cd legion-keyboard-rgb-linux/linux
+./legion-kbd-rgb probe
+```
+
+It prints one block per HID interface:
+
+| Answer | Meaning |
+|---|---|
+| `In the supported table: no` | Expected for a new controller. The next step adds it. |
+| `LampArray: yes` | The interface that takes the colors. If no block says yes, stop: this program cannot light the keyboard. |
+| `interface 01` (on the LampArray block) | The udev rule and its test expect `01`. With another number, stop and report it. |
+| `Feature reports` (on the LampArray block) | The program sends reports 1, 5 and 6 as 23, 10 and 2 bytes. It must list `1: 23`, `5: 10` and `6: 2`. If any differs, **stop** and report it. |
+| `Declares report 7 of 960 bytes: yes` (on any block) | The helper can send the firmware switch. That does not prove the firmware understands it as the 15AHP11 does. |
+| `Declares report 7 of 960 bytes: no` (on every block) | The helper will not send the switch. The keyboard may accept colors and keep showing its own. |
+
+### 3. Add the ID locally
+
+With the ID `048D:XXXX`, change these three places in `linux/`, using uppercase hex digits:
+
+1. `legion_kbd_rgb/controllers.py`, a line in `SUPPORTED_CONTROLLERS`:
+   ```python
+   Controller(vendor=0x048D, product=0xXXXX, verified=False, model="your model"),
+   ```
+2. `legion_kbd_rgb/firmware_mode.py`, a line in `SUPPORTED_HID_IDS`:
+   ```python
+   "0003:0000048D:0000XXXX",
+   ```
+3. `70-legion-kbd-rgb.rules`, the two `udev rule` lines that `probe` printed.
+
+The tests compare the three, and fail if one is missing or different:
+
+```sh
+python -m unittest discover -s tests -t .
+```
+
+Then [install](#installation) from this checkout (`makepkg -si` also runs the tests; if the package was already installed, use `makepkg -sif` and follow [Update](#update), then run the two `udevadm` commands of [step 2](#2-enable-it)). Try each mode, then stop the service and see that the keyboard returns to its own lighting.
+
+To undo it, [uninstall](#uninstall) the package.
 
 ## Installation
 
