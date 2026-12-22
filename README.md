@@ -1,6 +1,6 @@
-# LegionKbdRgb for Linux
+# LegionKbdRgb for Linux: Lenovo Legion 5 15AHP11 keyboard RGB
 
-Keyboard backlight control for Lenovo Legion laptops on **CachyOS / Arch Linux with Hyprland**, with a reduced experience on Plasma, GNOME and COSMIC ([compatibility](#compatibility)): one hotkey, an on-screen display, a color wheel and a tray icon. No kernel module and no Lenovo software.
+Keyboard backlight (RGB) control for the **Lenovo Legion 5 15AHP11** (machine type 83Q7, ITE `048D:C615` controller) on **CachyOS / Arch Linux with Hyprland**, with a reduced experience on Plasma, GNOME and COSMIC ([compatibility](#compatibility)): one hotkey, an on-screen display, a color wheel and a tray icon. No kernel module and no Lenovo software.
 
 <p align="center"><img src="docs/linux/wheel-typed.png" alt="Color wheel with the code FF8800 typed in" width="300"></p>
 
