@@ -71,6 +71,13 @@ Brightness goes from 10 % to 100 % and applies to both Solid and Aurora. Change 
 
 Left-click selects the next mode. (With the AppIndicator extension on GNOME, a left-click opens the menu instead: that is how the extension works.) The menu selects a mode, changes the brightness, opens the color wheel or restores the default color. Its look depends on your desktop.
 
+On GNOME the tray needs the AppIndicator extension. On Fedora it is the package `gnome-shell-extension-appindicator`. Enable it, then log out and in if it does not appear:
+
+```sh
+sudo dnf install gnome-shell-extension-appindicator
+gnome-extensions enable appindicatorsupport@rgcjonas.gmail.com
+```
+
 The mode, color, speed and brightness are saved on every change and restored at login.
 
 ## Compatibility
@@ -89,7 +96,7 @@ Only Wayland sessions are supported. The service does not start under X11.
 |---|:---:|:---:|:---:|---|:---:|
 | Hyprland (0.57, Arch) | ✅ Layer | ✅ Layer | ✅ | ✅ Built in: Ctrl+Alt+B | ✅ |
 | KDE Plasma (6.8 on Arch, 6.3 on Debian 13) | ✅ Layer | ✅ Layer | ✅ | [Bind a shortcut](#other-desktops-bind-a-shortcut-to-next) | ❌ Use the tray or `legion-kbd-rgb pick` |
-| GNOME (Fedora 45, Ubuntu 26.04) | ❌ Never shown, because without layer-shell it would steal the keyboard focus | ✅ Normal window with focus | Needs the AppIndicator extension; left-click opens the menu | [Bind a shortcut](#other-desktops-bind-a-shortcut-to-next) | ❌ Use the tray or `legion-kbd-rgb pick` |
+| GNOME (Fedora 45, Ubuntu 26.04) | ❌ Never shown, because without layer-shell it would steal the keyboard focus | ✅ Normal window with focus | Needs the [AppIndicator extension](#tray-icon); left-click opens the menu | [Bind a shortcut](#other-desktops-bind-a-shortcut-to-next) | ❌ Use the tray or `legion-kbd-rgb pick` |
 | COSMIC (Fedora 45) | ✅ Layer | ✅ Layer | ✅ | [Bind a shortcut](#other-desktops-bind-a-shortcut-to-next) | ❌ Use the tray or `legion-kbd-rgb pick` |
 | Sway, X11 | Not supported | | | | |
 
@@ -121,7 +128,7 @@ sudo systemctl enable --now legion-kbd-rgb-firmware.socket legion-kbd-rgb-firmwa
 systemctl --user enable --now legion-kbd-rgb
 ```
 
-The user service starts with `graphical-session.target`. Plasma, GNOME and COSMIC start that target, and so does Hyprland when it is launched through uwsm. A Hyprland started directly (`Hyprland` from a TTY, or a display manager entry without uwsm) never starts it, so start the service from your Hyprland configuration instead:
+The user service starts with `graphical-session.target`. Plasma, GNOME and COSMIC start that target, and so does Hyprland when it is launched through uwsm. Whether a Hyprland started directly (`Hyprland` from a TTY, or a display manager entry without uwsm) starts it depends on the version and how it is launched. Hyprland 0.57.2 on Arch, started from a TTY, also starts `hyprland-session.target`, which pulls in `graphical-session.target`, and the service starts by itself. If yours does not (check with `systemctl --user is-active graphical-session.target`), start the service from your Hyprland configuration instead:
 
 ```ini
 exec-once = systemctl --user import-environment WAYLAND_DISPLAY && systemctl --user start legion-kbd-rgb
@@ -200,19 +207,22 @@ On Debian and Ubuntu the layer-shell QML module is a separate package, `qml6-mod
 
 ### Install
 
-From the `linux/` directory of the checkout:
+From the `linux/` directory of the checkout. These commands work in any POSIX shell, including `dash`:
 
 ```sh
 sudo install -d /usr/lib/legion-kbd-rgb/legion_kbd_rgb
 sudo install -m755 legion-kbd-rgb /usr/lib/legion-kbd-rgb/
-sudo install -m644 legion_kbd_rgb/*.{py,qml,png} /usr/lib/legion-kbd-rgb/legion_kbd_rgb/
+sudo install -m644 legion_kbd_rgb/*.py legion_kbd_rgb/*.qml legion_kbd_rgb/*.png /usr/lib/legion-kbd-rgb/legion_kbd_rgb/
 sudo ln -s /usr/lib/legion-kbd-rgb/legion-kbd-rgb /usr/bin/legion-kbd-rgb
 sudo install -Dm644 legion-kbd-rgb.service /usr/lib/systemd/user/legion-kbd-rgb.service
 sudo install -Dm644 legion-kbd-rgb.desktop /usr/share/applications/legion-kbd-rgb.desktop
 sudo install -Dm644 legion_kbd_rgb/icon.png /usr/share/icons/hicolor/64x64/apps/legion-kbd-rgb.png
+sudo gtk-update-icon-cache -f /usr/share/icons/hicolor
 sudo install -Dm644 legion-kbd-rgb-firmware.socket legion-kbd-rgb-firmware@.service legion-kbd-rgb-firmware-shutdown.service /usr/lib/systemd/system/
 sudo install -Dm644 70-legion-kbd-rgb.rules /usr/lib/udev/rules.d/70-legion-kbd-rgb.rules
 ```
+
+The icon cache update matters: without it GNOME showed a generic gear icon and the name `legion-kbd-rgb` for the app until the cache was rebuilt (the Arch package and the rpm/deb packaging do this for you). If `gtk-update-icon-cache` is not installed, skip it and log out and in.
 
 Then follow [step 2](#2-enable-it). The user service starts only in a Wayland graphical session. If you enable it from SSH or a text console it does nothing and starts at your next graphical login. Then bind a shortcut: step 3 for Hyprland, or [the section above](#other-desktops-bind-a-shortcut-to-next) for other desktops.
 
