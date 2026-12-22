@@ -6,7 +6,7 @@ pkgdesc="Keyboard backlight control for Lenovo Legion laptops with a HID LampArr
 arch=(any)
 url="https://github.com/Rafalete-UCO/utils-legion-keyboard-rgb"
 license=(MIT)
-depends=(python pyside6 layer-shell-qt noto-fonts)
+depends=(python pyside6 layer-shell-qt noto-fonts gtk-update-icon-cache)
 
 check() {
   cd "$startdir"

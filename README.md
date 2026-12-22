@@ -222,7 +222,7 @@ sudo install -Dm644 legion-kbd-rgb-firmware.socket legion-kbd-rgb-firmware@.serv
 sudo install -Dm644 70-legion-kbd-rgb.rules /usr/lib/udev/rules.d/70-legion-kbd-rgb.rules
 ```
 
-The icon cache update matters: without it GNOME showed a generic gear icon and the name `legion-kbd-rgb` for the app until the cache was rebuilt (the Arch package and the rpm/deb packaging do this for you). If `gtk-update-icon-cache` is not installed, skip it and log out and in.
+The icon cache update matters: without it GNOME showed a generic gear icon and the name `legion-kbd-rgb` for the app until the cache was rebuilt (the Arch package depends on `gtk-update-icon-cache`, whose pacman hook refreshes it on install). If `gtk-update-icon-cache` is not installed, skip it and log out and in.
 
 Then follow [step 2](#2-enable-it). The user service starts only in a Wayland graphical session. If you enable it from SSH or a text console it does nothing and starts at your next graphical login. Then bind a shortcut: step 3 for Hyprland, or [the section above](#other-desktops-bind-a-shortcut-to-next) for other desktops.
 
