@@ -28,12 +28,15 @@ class Mode(enum.IntEnum):
 MODE_LABELS = {Mode.OFF: "Off", Mode.SOLID: "Solid", Mode.AURORA: "Aurora"}
 
 
-class Role(enum.StrEnum):
+class Role(str, enum.Enum):
     """A color of the wallpaper scheme, see GLOSSARY.md. Its value is its name in the CLI,
-    state.json and Caelestia's scheme.json."""
+    state.json and Caelestia's scheme.json. Not StrEnum, which needs Python 3.11."""
     PRIMARY = "primary"
     SECONDARY = "secondary"
     TERTIARY = "tertiary"
+
+    def __str__(self):
+        return self.value
 
 
 def parse_role(text):
