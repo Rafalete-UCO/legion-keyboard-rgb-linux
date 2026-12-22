@@ -40,6 +40,10 @@ Holding only works where the hotkey is the Hyprland global shortcut, and the pan
 | Esc | Cancel and restore the previous color and brightness |
 
 
+### Hold in Off
+
+Holding the hotkey in Off mode only switches to Solid, at the moment you press. It does not open the wheel. Release, then hold again in Solid to pick a color.
+
 ### Hold in Aurora: choose the speed
 
 <p align="center"><img src="docs/linux/aurora-adjust.png" alt="Adjusting the Aurora speed" width="430"></p>
@@ -249,6 +253,7 @@ Quote colors in the shell: `legion-kbd-rgb solid '#FF8800'`.
 - **Fn+Space brought back a factory effect.** Change the mode with Ctrl+Alt+B to take the keyboard back.
 - **The daemon exits because of the layer-shell QML module.** On Debian and Ubuntu install `qml6-module-org-kde-layershell`. The journal says so.
 - **The keyboard is not accessible (permission denied on hidraw).** Reload the rules and replug or trigger the device: `sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=hidraw --action=add`. The rule grants access to interface 01 only, to the user at the seat.
+- **The tray icon is gone on GNOME after a gnome-shell crash.** The crash can leave `disable-user-extensions` set to true, which turns off the tray extension. Run `gsettings set org.gnome.shell disable-user-extensions false`, then log out and in.
 - **The hotkey does nothing.** `hyprctl globalshortcuts` should list `legion-kbd-rgb:toggle`. If it does not, check `systemctl --user status legion-kbd-rgb`.
 - **The keyboard shows a factory effect before login.** This is expected: the service starts with your graphical session.
 - **Logs:**
