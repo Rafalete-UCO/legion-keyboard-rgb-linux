@@ -89,8 +89,10 @@ def run(action, controller, quit=lambda: None):
                 c.follow_wallpaper(arg.role)
             except NoWallpaperScheme:
                 raise CommandError("no wallpaper scheme found") from None
+        case "solid" if arg is None:
+            c.apply(Mode.SOLID)  # not a color chosen by hand: following the wallpaper goes on
         case "solid":
-            c.set_solid(arg or s.solid)
+            c.set_solid(arg)
         case "pick":
             c.open_wheel()
         case "aurora":

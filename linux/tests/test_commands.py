@@ -1,7 +1,7 @@
 import unittest
 
 from legion_kbd_rgb import commands
-from legion_kbd_rgb.model import Controller, Mode, Settings
+from legion_kbd_rgb.model import DEFAULT_SOLID, Controller, Mode, Settings
 from legion_kbd_rgb.scheme import MemorySchemeSource
 from legion_kbd_rgb.store import MemorySettingsStore
 
@@ -149,6 +149,48 @@ class SolidWallpaperTest(unittest.TestCase):
         self.assertEqual(self.run_line("status"), "aurora color=#010203 cycle=8s brightness=50%")
         self.run_line("solid wallpaper secondary")
         self.assertEqual(self.run_line("status"), "solid color=#00FF00 cycle=8s brightness=50% wallpaper=secondary")
+
+
+class ManualColorStopsFollowingTest(unittest.TestCase):
+    def setUp(self):
+        self.view = RecordingView()
+        self.store = MemorySettingsStore(Settings(Mode.AURORA, solid=(1, 2, 3), cycle=8, brightness=50))
+        self.c = Controller(self.store, self.view, scheme=MemorySchemeSource(dict(PASTEL)))
+        self.s = self.c.settings
+        self.run_line("solid wallpaper secondary")
+
+    def run_line(self, line):
+        return commands.execute(line, self.c)
+
+    def test_solid_hex_stops_following(self):
+        self.run_line("solid #ff8000")
+        self.assertEqual(self.run_line("status"), "solid color=#FF8000 cycle=8s brightness=50%")
+        self.assertFalse(self.store.saved.following)
+
+    def test_solid_without_an_argument_keeps_following(self):
+        self.run_line("aurora")
+        self.run_line("solid")
+        self.assertEqual(self.run_line("status"), "solid color=#00FF00 cycle=8s brightness=50% wallpaper=secondary")
+        self.assertTrue(self.store.saved.following)
+
+    def test_cancelling_the_wheel_keeps_following_the_same_role_and_saves_nothing(self):
+        saves = self.store.saves
+        self.run_line("pick")
+        self.c.preview_solid((255, 128, 0))
+        self.c.cancel_wheel()
+        self.assertEqual(self.run_line("status"), "solid color=#00FF00 cycle=8s brightness=50% wallpaper=secondary")
+        self.assertEqual(self.store.saves, saves)
+
+    def test_accepting_a_wheel_color_stops_following_and_saves(self):
+        self.run_line("pick")
+        self.c.accept_wheel((255, 128, 0), 70)
+        self.assertEqual(self.run_line("status"), "solid color=#FF8000 cycle=8s brightness=70%")
+        self.assertEqual(self.store.saved, self.s)
+
+    def test_the_tray_reset_stops_following(self):
+        self.c.set_solid(DEFAULT_SOLID)  # what "Reset solid color to default" runs
+        self.assertFalse(self.store.saved.following)
+        self.assertEqual(self.s.solid, DEFAULT_SOLID)
 
 
 if __name__ == "__main__":
