@@ -1,5 +1,7 @@
 # Let the user at the seat control the keyboard's LampArray (USB interface 01).
 # Interface 00 is left alone on purpose: it is a keyboard input interface.
-# usb_id is imported here so the rule does not depend on 60-persistent-hidraw.rules having done it.
+# One pair of lines per controller in legion_kbd_rgb/controllers.py (tests/test_udev_rule.py
+# checks it). usb_id is imported here so the rule does not depend on 60-persistent-hidraw.rules
+# having done it.
 ACTION!="remove", SUBSYSTEM=="hidraw", KERNELS=="0003:048D:C615.*", IMPORT{builtin}="usb_id"
 ACTION!="remove", SUBSYSTEM=="hidraw", KERNELS=="0003:048D:C615.*", ENV{ID_USB_INTERFACE_NUM}=="01", TAG+="uaccess"
