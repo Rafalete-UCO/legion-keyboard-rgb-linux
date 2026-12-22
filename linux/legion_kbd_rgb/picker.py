@@ -293,6 +293,7 @@ class Picker(QObject):
 
     def __init__(self, on_pick, on_dim, on_accept, on_cancel, parent=None, *, on_saturate):
         super().__init__(parent)
+        self._on_pick = on_pick
         self._on_accept = on_accept
         self._on_cancel = on_cancel
         qmlRegisterType(Wheel, "LegionKbdRgb", 1, 0, "Wheel")
@@ -313,6 +314,14 @@ class Picker(QObject):
 
     def show_swatches(self, swatches):
         self._wheel.show_swatches(swatches)
+
+    def show_wallpaper_saturation(self, percent, swatches):
+        """The wallpaper saturation changed some other way: move the slider and the swatches to it;
+        a chosen swatch takes its new color, also on the keyboard."""
+        self._wheel.show_wallpaper_saturation(percent)
+        self._wheel.show_swatches(swatches)
+        if self._wheel.role is not None:
+            self._on_pick(self._wheel.rgb)
 
     def open(self, rgb, brightness, swatches=None, role=None, wallpaper_saturation=MAX_WALLPAPER_SATURATION,
              hues=None):

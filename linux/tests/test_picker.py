@@ -110,6 +110,26 @@ class WallpaperSaturationSliderTest(unittest.TestCase):
         wheel.accept()
         self.assertEqual(accepted, [((0, 0, 255), 70, Role.TERTIARY, 50)])
 
+    def test_the_command_moves_the_slider_and_the_chosen_swatch_and_enter_keeps_it(self):
+        from legion_kbd_rgb.model import Role
+        from legion_kbd_rgb.picker import Picker, Wheel, swatch_centers
+        wheel = Wheel()
+        window = mock.MagicMock()
+        window.findChild.return_value = wheel
+        window.isVisible.return_value = False
+        picked, accepted = [], []
+        with mock.patch("legion_kbd_rgb.picker.load_window", return_value=window):
+            picker = Picker(picked.append, lambda p: None, lambda *a: accepted.append(a), lambda: None,
+                            on_saturate=lambda *a: None)
+        picker.open((1, 2, 3), 70, PURE, None, 100, PURE)
+        at = swatch_centers()[2]
+        press(wheel, at.x(), at.y())
+        picker.show_wallpaper_saturation(50, HALF)
+        self.assertEqual(wheel.wallpaper_saturation, 50)
+        self.assertEqual(picked[-1], (127, 127, 255))
+        wheel.accept()
+        self.assertEqual(accepted, [((127, 127, 255), 70, Role.TERTIARY, 50)])
+
 
 class HexEntryTest(unittest.TestCase):
     def test_typing(self):

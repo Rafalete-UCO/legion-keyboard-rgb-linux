@@ -125,7 +125,8 @@ class Controller:
 
     Tap: next mode. Hold: open the color wheel in Solid, step the speed in Aurora.
     `view` receives render(settings, transition=), show_mode(settings), show_adjust(settings),
-    show_brightness(settings), open_picker(settings, swatches, hues), show_swatches(swatches) and set_ticking(bool);
+    show_brightness(settings), open_picker(settings, swatches, hues), show_swatches(swatches),
+    show_wallpaper_saturation(settings, swatches) and set_ticking(bool);
     while ticking, tick() must be called about every 30 ms. `swatches` are {role: keyboard color} of the wallpaper
     scheme at the wallpaper saturation and `hues` the same at 100 %, or None without a scheme.
     render's `transition` tells a change of the keyboard's color, which moves there gradually,
@@ -179,10 +180,14 @@ class Controller:
 
     def set_wallpaper_saturation(self, percent):
         """While Solid follows the wallpaper, move to the role at the new saturation without the OSD.
-        Otherwise only save it, for the next time Solid follows the wallpaper."""
+        Otherwise only save it, for the next time Solid follows the wallpaper.
+        While the color wheel is open, its slider and swatches move to it instead."""
         s = self.settings
         s.wallpaper_saturation = clamp_wallpaper_saturation(percent)
-        if self._before_wheel is None and self._take_wallpaper_color() and s.mode == Mode.SOLID:
+        if self._before_wheel is not None:  # Esc must keep it too
+            self._before_wheel = self._before_wheel[:-1] + (s.wallpaper_saturation,)
+            self.view.show_wallpaper_saturation(s, self._swatches())
+        elif self._take_wallpaper_color() and s.mode == Mode.SOLID:
             self.view.render(s, transition=True)
         self.store.save(s)
 
