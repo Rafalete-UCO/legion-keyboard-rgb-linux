@@ -1,9 +1,14 @@
 [Unit]
 Description=Legion keyboard firmware lighting mode switch
-Before=systemd-user-sessions.service
+# The daemon hands the keyboard back while user@.service stops at shutdown. Default dependencies
+# (and the per-template slice) would mean Conflicts=shutdown.target, so systemd would refuse to
+# start this instance then and reset the connection. Everything is killed at the end anyway.
+DefaultDependencies=no
+After=sysinit.target
 CollectMode=inactive-or-failed
 
 [Service]
+Slice=system.slice
 ExecStart=/usr/bin/python3 -I /usr/lib/legion-kbd-rgb/legion_kbd_rgb/firmware_mode.py
 StandardInput=socket
 StandardOutput=socket

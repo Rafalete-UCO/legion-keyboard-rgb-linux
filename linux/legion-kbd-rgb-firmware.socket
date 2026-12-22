@@ -1,6 +1,5 @@
 [Unit]
 Description=Legion keyboard firmware lighting mode
-Before=systemd-user-sessions.service
 
 [Socket]
 ListenStream=/run/legion-kbd-rgb-firmware.sock

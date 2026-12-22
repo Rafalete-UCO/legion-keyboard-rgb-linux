@@ -76,5 +76,23 @@ class UserUnitTests(unittest.TestCase):
         self.assertIn("255", unit("legion-kbd-rgb.service")["Service"]["SuccessExitStatus"].split())
 
 
+class ShutdownTests(unittest.TestCase):
+    """At shutdown the user manager stops the daemon, which asks the firmware helper for its profile.
+    Each connection starts a new helper instance while shutdown.target is already queued."""
+
+    def test_a_helper_instance_can_start_while_the_system_shuts_down(self):
+        # Default dependencies (and the default per-template slice) imply Conflicts=shutdown.target,
+        # which makes systemd refuse the instance and reset the connection.
+        helper = unit("legion-kbd-rgb-firmware@.service")
+        self.assertEqual(helper["Unit"]["DefaultDependencies"], "no")
+        self.assertNotIn("shutdown.target", helper["Unit"].get("Conflicts", ""))
+        self.assertEqual(helper["Service"]["Slice"], "system.slice")
+
+    def test_the_socket_keeps_its_default_ordering_after_the_user_managers(self):
+        # Default dependencies put it Before=sockets.target, and user@.service is After=basic.target,
+        # which is After=sockets.target: on stop, the socket goes after every user manager.
+        self.assertNotIn("DefaultDependencies", unit("legion-kbd-rgb-firmware.socket")["Unit"])
+
+
 if __name__ == "__main__":
     unittest.main()
