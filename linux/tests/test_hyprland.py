@@ -52,6 +52,21 @@ class ShortcutKeeperTest(unittest.TestCase):
         self.assertTrue(wait_for(lambda: self.compositor.registrations == 2 and self.keeper.registered))
         self.assertEqual(self.changes, [True, False, True])
 
+    def test_a_lost_connection_that_registers_again_is_not_a_warning(self):
+        with self.assertNoLogs("legion_kbd_rgb.hyprland", logging.WARNING):
+            self.start(drop_after_register=1)
+            self.assertTrue(wait_for(lambda: self.compositor.registrations == 2 and self.keeper.registered))
+
+    def test_a_compositor_that_stays_gone_after_the_loss_warns_once(self):
+        with self.assertLogs("legion_kbd_rgb.hyprland", logging.DEBUG) as logs:
+            self.start()
+            self.assertTrue(wait_for(lambda: self.keeper.registered and self.compositor.registrations == 1))
+            self.compositor.close()
+            wait_for(lambda: len(logs.records) >= 5)
+        self.assertGreaterEqual(len(logs.records), 5)  # it kept retrying
+        self.assertEqual([r.levelno for r in logs.records].count(logging.WARNING), 1)
+        self.assertFalse(self.keeper.registered)
+
     def test_missing_protocol_warns_once_and_never_retries(self):
         with self.assertLogs("legion_kbd_rgb.hyprland", logging.WARNING) as logs:
             self.start(interfaces=())

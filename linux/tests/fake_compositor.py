@@ -33,6 +33,10 @@ class FakeCompositor:
         with self._lock:
             clients = list(self._clients)
         for c in clients:
+            try:
+                c.shutdown(socket.SHUT_RDWR)  # close() alone sends no EOF while _serve is in recv
+            except OSError:
+                pass
             c.close()
         self._dir.cleanup()
 

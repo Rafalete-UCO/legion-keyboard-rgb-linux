@@ -6,6 +6,8 @@ So systemd runs this from outside, as the user unit's ExecStopPost, and tells it
 ended through $SERVICE_RESULT, $EXIT_CODE and $EXIT_STATUS."""
 import logging
 
+from .worker import system_is_stopping
+
 log = logging.getLogger(__name__)
 
 WAYLAND_LOSS = "255"  # Qt's exit(-1)
@@ -22,7 +24,7 @@ def _reason(env):
     return f"the daemon ended without doing it ({env.get('SERVICE_RESULT')}: {env['EXIT_CODE']} {env.get('EXIT_STATUS')})"
 
 
-def after_stop(env, lamp):
+def after_stop(env, lamp, shutting_down=system_is_stopping):
     if env.get("EXIT_CODE") == "exited" and env.get("EXIT_STATUS") == "0":
         return  # a clean stop: the daemon has already handed the keyboard back
     if env.get("EXIT_CODE") == "exited" and env.get("EXIT_STATUS") == NEVER_STARTED:
@@ -31,6 +33,12 @@ def after_stop(env, lamp):
     try:
         lamp.hand_back()
     except OSError as e:
-        log.warning("Could not return the keyboard to the firmware after %s: %s", reason, e)
+        if shutting_down():
+            # The firmware socket is already closed; legion-kbd-rgb-firmware-shutdown.service does it.
+            log.info("System is shutting down: the shutdown unit will hand the keyboard back (%s)", e)
+        else:
+            log.warning("Could not return the keyboard to the firmware after %s: %s", reason, e)
         return
-    log.warning("Returned the keyboard to the firmware because %s", reason)
+    # A lost Wayland session is how every logout ends; only a daemon that died otherwise is worth a warning.
+    crashed = "EXIT_CODE" in env and not (env["EXIT_CODE"] == "exited" and env.get("EXIT_STATUS") == WAYLAND_LOSS)
+    log.log(logging.WARNING if crashed else logging.INFO, "Returned the keyboard to the firmware because %s", reason)
