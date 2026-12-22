@@ -31,6 +31,18 @@ class CliErrorTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("source checkout", err)
 
+    def test_daemon_missing_qml_module_logs_one_line_and_exits_78(self):
+        from legion_kbd_rgb.qml_load import QmlLoadError
+        def boom(path):
+            raise QmlLoadError("could not create the OSD window: install qml6-module-org-kde-layershell")
+        with mock.patch("legion_kbd_rgb.app.run", boom), mock.patch.object(cli, "send", side_effect=FileNotFoundError), \
+             self.assertLogs(level="ERROR") as logs:
+            code, _ = run_cli("daemon")
+        self.assertEqual(code, 78)
+        self.assertEqual(len(logs.output), 1)
+        self.assertNotIn("Traceback", logs.output[0])
+        self.assertIn("qml6-module-org-kde-layershell", logs.output[0])
+
     def test_hand_back_passes_systemds_exit_details_to_the_session_end_check(self):
         seen = []
         with mock.patch.dict("os.environ", {"EXIT_STATUS": "255"}), \

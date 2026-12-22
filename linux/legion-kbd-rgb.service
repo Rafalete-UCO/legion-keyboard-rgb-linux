@@ -9,6 +9,8 @@ ExecStart=/usr/bin/legion-kbd-rgb daemon
 # Qt exits with 255 when the compositor goes away: that is the session ending, not a crash.
 SuccessExitStatus=255
 Restart=on-failure
+# 78: a QML module is missing; restarting only repeats the error.
+RestartPreventExitStatus=78
 # The daemon cannot hand the keyboard back when Qt ends it that way; this does it from outside.
 ExecStopPost=-/usr/bin/legion-kbd-rgb hand-back
 RestartSec=2
