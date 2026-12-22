@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 from legion_kbd_rgb import firmware_mode, lamp
+from tests.descriptors import INTERFACE_00, INTERFACE_01
 
 
 class FirmwareModeTest(unittest.TestCase):
@@ -27,11 +28,12 @@ class FirmwareModeTest(unittest.TestCase):
             self.assertEqual(firmware_mode.find_device(Path(tmp)), "/dev/hidraw2")
 
 
-def report_7(kind, count):
-    """A vendor collection declaring report 7 as `kind` (0xB1 feature, 0x81 input) with `count`
-    data bytes, encoded differently from the 15AHP11's own descriptor."""
-    return (bytes.fromhex("0689ff0907a1018507750896") + count.to_bytes(2, "little")
-            + bytes([kind, 0x02, 0xC0]))
+def report_7(kind, count, usage_page=0xFF89, usage=0x07):
+    """An application collection (by default Lenovo's vendor one) declaring report 7 as `kind`
+    (0xB1 feature, 0x81 input) with `count` data bytes, encoded differently from the 15AHP11's own
+    descriptor."""
+    return (bytes([0x06]) + usage_page.to_bytes(2, "little") + bytes([0x09, usage])
+            + bytes.fromhex("a1018507750896") + count.to_bytes(2, "little") + bytes([kind, 0x02, 0xC0]))
 
 
 class DescriptorCheckTest(unittest.TestCase):
@@ -61,6 +63,10 @@ class DescriptorCheckTest(unittest.TestCase):
         self.assertEqual(writes, [("/dev/hidraw0", 960)])
         self.assertEqual((out, err), ("ok\n", ""))
 
+    def test_sends_to_the_15ahp11_interface_00(self):
+        writes, _, _ = self.send_to(INTERFACE_00)
+        self.assertEqual(writes, [("/dev/hidraw0", 960)])
+
     def test_sends_when_the_same_report_is_encoded_differently(self):
         writes, out, _ = self.send_to(report_7(0xB1, 959))
         self.assertEqual(writes, [("/dev/hidraw0", 960)])
@@ -72,6 +78,19 @@ class DescriptorCheckTest(unittest.TestCase):
             self.assertTrue(out.startswith("error: "), out)
             self.assertIn(f"report 7 of {count + 1} bytes", err)
             self.assertIn("refusing", err)
+
+    def test_refuses_report_7_outside_the_lenovo_vendor_collection(self):
+        for usage_page, usage in ((0xFF89, 0x08), (0xFF00, 0x07), (0x59, 0x01)):
+            writes, out, err = self.send_to(report_7(0xB1, 959, usage_page, usage))
+            self.assertEqual(writes, [])
+            self.assertTrue(out.startswith("error: "), out)
+            self.assertIn("refusing", err)
+
+    def test_a_usage_with_its_page_in_it_counts(self):
+        # Usage Page 0, then a 4-byte Usage 0xFF890007: the same collection.
+        descriptor = bytes.fromhex("0b070089ff" "a1018507750896bf03b102c0")
+        writes, _, _ = self.send_to(descriptor)
+        self.assertEqual(writes, [("/dev/hidraw0", 960)])
 
     def test_an_input_report_7_is_not_the_mode_switch(self):
         writes, out, _ = self.send_to(report_7(0x81, 959))
