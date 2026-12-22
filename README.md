@@ -46,6 +46,12 @@ Holding only works where the hotkey is the Hyprland global shortcut, and the pan
 
 The speed steps from 20 s to 2 s per color cycle while you hold, then wraps back to the slowest. Release to keep it.
 
+The panel shows the "Hold" hints only while the global shortcut is registered (Hyprland). Everywhere else, and on Hyprland until the registration finishes, it shows just the "Press" hint:
+
+| Solid | Aurora |
+|:---:|:---:|
+| <img src="docs/linux/solid-no-hold.png" alt="Solid panel without the Hold hint" width="280"> | <img src="docs/linux/aurora-no-hold.png" alt="Aurora panel without the Hold hint" width="280"> |
+
 ### Brightness
 
 | In the panel | In the color wheel |
