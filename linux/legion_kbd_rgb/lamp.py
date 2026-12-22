@@ -6,6 +6,7 @@ import socket
 from pathlib import Path
 
 from . import controllers
+from .firmware_mode import feature_report_sizes
 
 log = logging.getLogger(__name__)
 
@@ -17,6 +18,11 @@ FIRMWARE_SOCKET = "/run/legion-kbd-rgb-firmware.sock"
 # Feature report sizes including the report ID. Never pad them: an over-long report has put the
 # controller into its firmware upgrade mode.
 ATTRIBUTES_LEN, RANGE_UPDATE_LEN, CONTROL_LEN = 23, 10, 2
+# {report ID: size} of every feature report this module reads or writes: LampArrayAttributes,
+# LampRangeUpdate, LampArrayControl. A node must declare each of them at exactly this size.
+SENT_REPORTS = {1: ATTRIBUTES_LEN, 5: RANGE_UPDATE_LEN, 6: CONTROL_LEN}
+
+_skipped = set()  # nodes already logged as skipped, so the journal says why once
 
 
 def _ioc(nr, size):
@@ -46,28 +52,51 @@ def set_firmware_mode(mode, path=FIRMWARE_SOCKET):
         raise OSError(reply or "no reply from the firmware mode helper")
 
 
-def find_lamp_array(sysfs=Path("/sys/class/hidraw")):
-    """Path of the keyboard's LampArray hidraw node, preferring a verified controller from
-    controllers.SUPPORTED_CONTROLLERS."""
-    verified = {(c.vendor, c.product) for c in controllers.SUPPORTED_CONTROLLERS if c.verified}
-    best = None
+SYSFS = Path("/sys/class/hidraw")
+
+
+def hid_nodes(sysfs=SYSFS):
+    """(node, uevent fields, vendor, product, descriptor) of each hidraw node, in name order,
+    skipping one that is unplugged while scanning or has no USB IDs."""
     for node in sorted(sysfs.glob("hidraw*")):
         try:
             uevent = (node / "device/uevent").read_text()
             descriptor = (node / "device/report_descriptor").read_bytes()
         except OSError:
-            continue  # unplugged while scanning
-        hid_id = next((l[7:] for l in uevent.splitlines() if l.startswith("HID_ID=")), "")
+            continue
+        fields = dict(line.split("=", 1) for line in uevent.splitlines() if "=" in line)
         try:
-            _, vendor, product = (int(x, 16) for x in hid_id.split(":"))
+            _, vendor, product = (int(x, 16) for x in fields.get("HID_ID", "").split(":"))
         except ValueError:
             continue
+        yield node, fields, vendor, product, descriptor
+
+
+def find_lamp_array(sysfs=SYSFS):
+    """Path of the keyboard's LampArray hidraw node, preferring a verified controller from
+    controllers.SUPPORTED_CONTROLLERS. A node that does not declare SENT_REPORTS at exactly those
+    sizes is skipped."""
+    best = None
+    for node, _, vendor, product, descriptor in hid_nodes(sysfs):
         if vendor != VENDOR or not descriptor.startswith(LAMP_ARRAY_PREFIX):
             continue
-        if (vendor, product) in verified:
+        if not _declares_sent_reports(f"/dev/{node.name}", descriptor):
+            continue
+        known = controllers.lookup(vendor, product)
+        if known is not None and known.verified:
             return f"/dev/{node.name}"
         best = best or f"/dev/{node.name}"
     return best
+
+
+def _declares_sent_reports(path, descriptor):
+    sizes = feature_report_sizes(descriptor)
+    wrong = [f"report {report_id} of {sizes.get(report_id, 'no')} bytes, not {size}"
+             for report_id, size in SENT_REPORTS.items() if sizes.get(report_id) != size]
+    if wrong and path not in _skipped:
+        _skipped.add(path)
+        log.warning("Skipping %s: its LampArray declares %s", path, ", ".join(wrong))
+    return not wrong
 
 
 class Lamp:

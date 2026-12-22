@@ -22,7 +22,7 @@ SUPPORTED_HID_IDS = (
     "0003:0000048D:0000C615",  # Legion 5 15AHP11 (83Q7)
 )
 # The 15AHP11's declaration on interface 00: usage page 0xFF89, usage 0x07, feature report 7 with
-# 0x03BF data bytes.
+# 0x03BF data bytes. Report 7 is sent only to a node declaring it in this collection.
 COLLECTION = bytes.fromhex("0689ff0907a10185070901150026ff00750896bf03b100c0")
 REPORT_ID = 7
 # Including the report ID. An over-long report (to the LampArray interface) has put this
@@ -37,17 +37,27 @@ SYSFS = Path("/sys/class/hidraw")
 
 
 class Refused(OSError):
-    """A supported controller declares report 7 with another size: it is never sent."""
+    """A supported controller declares a report otherwise than the helper sends it: it is never
+    sent."""
 
 
-def feature_report_sizes(descriptor):
-    """{report ID: bytes, the ID included} for the feature reports a HID report descriptor
-    declares. A truncated item and whatever follows it are ignored, so nothing is counted that the
-    descriptor does not fully declare."""
-    bits, glob, stack, i = {}, {7: 0, 8: 0, 9: 0}, [], 0  # Report Size, Report ID, Report Count
+# HID 1.11 section 6.2.2: an item's type is bits 2-3 of its prefix, its tag bits 4-7.
+_MAIN, _GLOBAL, _LOCAL = 0, 1, 2
+_COLLECTION, _FEATURE, _END_COLLECTION = 10, 11, 12  # main items
+_USAGE_PAGE, _REPORT_SIZE, _REPORT_ID, _REPORT_COUNT, _PUSH, _POP = 0, 7, 8, 9, 10, 11  # global items
+_USAGE = 0  # local item
+_LONG_ITEM = 0xFE
+
+
+def _feature_reports(descriptor):
+    """{report ID: (bits, {(usage page, usage) of each top-level collection declaring it})}. A
+    truncated item and whatever follows it are ignored, so nothing is counted that the descriptor
+    does not fully declare."""
+    reports, stack, usages, depth, top, i = {}, [], [], 0, None, 0
+    glob = {_USAGE_PAGE: 0, _REPORT_SIZE: 0, _REPORT_ID: 0, _REPORT_COUNT: 0}
     while i < len(descriptor):
         prefix = descriptor[i]
-        if prefix == 0xFE:  # long item: data length in the next byte, then its tag
+        if prefix == _LONG_ITEM:  # data length in the next byte, then its tag
             if i + 1 >= len(descriptor):
                 break
             i += 3 + descriptor[i + 1]
@@ -57,17 +67,46 @@ def feature_report_sizes(descriptor):
             break
         value = int.from_bytes(descriptor[i + 1:i + 1 + length], "little")
         kind, tag = (prefix >> 2) & 3, prefix >> 4
-        if kind == 1:  # global item
+        if kind == _GLOBAL:
             if tag in glob:
                 glob[tag] = value
-            elif tag == 10:  # push
+            elif tag == _PUSH:
                 stack.append(dict(glob))
-            elif tag == 11 and stack:  # pop
+            elif tag == _POP and stack:
                 glob = stack.pop()
-        elif kind == 0 and tag == 11:  # Feature
-            bits[glob[8]] = bits.get(glob[8], 0) + glob[7] * glob[9]
+        elif kind == _LOCAL and tag == _USAGE:  # a 4-byte usage carries its own page
+            usages.append((value >> 16, value & 0xFFFF) if length == 4 else (glob[_USAGE_PAGE], value))
+        elif kind == _MAIN:
+            if tag == _COLLECTION:
+                if depth == 0:
+                    top = usages[0] if usages else None
+                depth += 1
+            elif tag == _END_COLLECTION and depth:
+                depth -= 1
+                top = top if depth else None
+            elif tag == _FEATURE:
+                bits, collections = reports.get(glob[_REPORT_ID], (0, frozenset()))
+                reports[glob[_REPORT_ID]] = (bits + glob[_REPORT_SIZE] * glob[_REPORT_COUNT],
+                                             collections | {top})
+            usages = []  # local items apply to the next main item only
         i += 1 + length
-    return {report_id: (n + 7) // 8 + (report_id != 0) for report_id, n in bits.items()}
+    return reports
+
+
+def feature_report_sizes(descriptor):
+    """{report ID: bytes, the ID included} for the feature reports a HID report descriptor
+    declares."""
+    return {report_id: (bits + 7) // 8 + (report_id != 0)
+            for report_id, (bits, _) in _feature_reports(descriptor).items()}
+
+
+def feature_report_collections(descriptor):
+    """{report ID: {(usage page, usage) of each top-level collection declaring it as a feature}}."""
+    return {report_id: collections for report_id, (_, collections) in _feature_reports(descriptor).items()}
+
+
+# Where report 7 must be declared: the collection in COLLECTION, {(0xFF89, 0x07)}.
+LENOVO_COLLECTION = feature_report_collections(COLLECTION)[REPORT_ID]
 
 
 def _nodes(sysfs=None):
@@ -84,24 +123,36 @@ def _nodes(sysfs=None):
 
 
 def find_device(sysfs=None):
-    """The node whose descriptor declares feature report 7 of REPORT_LEN bytes. Raises Refused if
-    a supported controller declares report 7 with another size."""
+    """The node whose descriptor declares feature report 7 of REPORT_LEN bytes, in the Lenovo
+    vendor collection and nowhere else. Raises Refused if a supported controller declares report 7
+    otherwise."""
     refused = None
     for path, descriptor in _nodes(sysfs):
         length = feature_report_sizes(descriptor).get(REPORT_ID)
-        if length == REPORT_LEN:
+        if length is None:
+            continue
+        if length != REPORT_LEN:
+            why = f"of {length} bytes, not {REPORT_LEN}"
+        elif feature_report_collections(descriptor)[REPORT_ID] != LENOVO_COLLECTION:
+            why = "outside the Lenovo vendor collection (usage page 0xFF89, usage 7)"
+        else:
             return path
-        if length is not None:
-            refused = refused or Refused(f"{path} declares feature report {REPORT_ID} of {length} bytes, "
-                                         f"not {REPORT_LEN}: refusing to send it")
+        refused = refused or Refused(f"{path} declares feature report {REPORT_ID} {why}: refusing to send it")
     raise refused or FileNotFoundError("no supported keyboard controller")
 
 
 def find_lamp_array(sysfs=None):
+    """The LampArray node, if its descriptor declares report 6 at the size of AUTONOMOUS_ON."""
+    refused = None
     for path, descriptor in _nodes(sysfs):
-        if descriptor.startswith(LAMP_ARRAY_PREFIX):
+        if not descriptor.startswith(LAMP_ARRAY_PREFIX):
+            continue
+        length = feature_report_sizes(descriptor).get(AUTONOMOUS_ON[0])
+        if length == len(AUTONOMOUS_ON):
             return path
-    raise FileNotFoundError("no supported keyboard LampArray interface")
+        refused = refused or Refused(f"{path} declares feature report {AUTONOMOUS_ON[0]} of "
+                                     f"{length or 'no'} bytes, not {len(AUTONOMOUS_ON)}: refusing to send it")
+    raise refused or FileNotFoundError("no supported keyboard LampArray interface")
 
 
 def report(mode):
@@ -148,10 +199,9 @@ def main(argv=None):
     try:
         send(mode)
         print("ok", flush=True)
-    except Refused as e:
-        print(e, file=sys.stderr, flush=True)  # the journal: the daemon only says the switch failed
-        print(f"error: {e}", flush=True)
     except OSError as e:
+        if isinstance(e, Refused):  # the journal: the daemon only says the switch failed
+            print(e, file=sys.stderr, flush=True)
         print(f"error: {e}", flush=True)
     return 0
 
