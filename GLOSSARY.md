@@ -37,6 +37,10 @@ _Avoid_: accent, slot
 The state of Solid in which its color comes from a role of the wallpaper scheme instead of the color wheel. It is not a mode of its own.
 _Avoid_: auto, auto color, wallpaper mode
 
+**Wallpaper saturation**:
+How much color the roles of the wallpaper scheme have on the keyboard, from 0 to 100 %. At 100 % the keyboard shows the role's pure hue; lower values bring it closer to white, for pastel tones. One value applies to all roles.
+_Avoid_: pastel, whiteness, tint, intensity
+
 **Scheme source**:
 A desktop tool whose wallpaper scheme the keyboard can read, such as Caelestia.
 _Avoid_: provider, backend, integration
