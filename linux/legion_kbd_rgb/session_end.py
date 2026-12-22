@@ -9,7 +9,7 @@ import os
 
 log = logging.getLogger(__name__)
 
-_ATEXIT = ctypes.CFUNCTYPE(None)
+_ATEXIT = ctypes.CFUNCTYPE(None, ctypes.c_void_p)
 _hook = None  # keeps the ctypes callback alive
 
 
@@ -24,6 +24,7 @@ def install(worker):
     """Call before the event loop starts. The hook cannot be unregistered, so a normal shutdown must
     leave through `os._exit` rather than let Python finalize and then run the hook."""
     global _hook
-    _hook = _ATEXIT(lambda: give_back_and_exit(worker))
-    ctypes.CDLL(None).atexit(_hook)
+    _hook = _ATEXIT(lambda _arg: give_back_and_exit(worker))
+    # glibc has no exported atexit(); this is what it expands to.
+    ctypes.CDLL(None).__cxa_atexit(_hook, None, None)
 
