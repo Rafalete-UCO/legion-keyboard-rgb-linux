@@ -19,6 +19,10 @@ _Avoid_: rainbow, cycle mode
 The on-screen picker for the Solid color and brightness, opened by holding the hotkey in Solid.
 _Avoid_: picker, color dialog
 
+**Transition**:
+The gradual change of the keyboard from the color it shows to a new one, when the Solid color or the mode changes. Restoring the keyboard, as at startup or after resume, has none.
+_Avoid_: fade, smooth, blend
+
 ## Wallpaper colors
 
 **Wallpaper scheme**:
