@@ -157,11 +157,11 @@ class Controller:
         """Switch to Solid following the wallpaper, with `role` or the last one chosen.
         Raises NoWallpaperScheme, changing nothing, when there is no wallpaper scheme."""
         role = role or self.settings.role
-        scheme = self._scheme_colors()
-        if scheme is None:
+        color = self._wallpaper_color(role)
+        if color is None:
             raise NoWallpaperScheme
         s = self.settings
-        s.following, s.role, s.solid = True, role, wallpaper_color(scheme[role])
+        s.following, s.role, s.solid = True, role, color
         self.apply(Mode.SOLID)
 
     def scheme_changed(self):
@@ -187,11 +187,10 @@ class Controller:
         s = self.settings
         if not s.following:
             return False
-        scheme = self._scheme_colors()
-        if scheme is None:
+        color = self._wallpaper_color(s.role)
+        if color is None:
             log.warning("No wallpaper scheme found; keeping the last color")
             return False
-        color = wallpaper_color(scheme[s.role])
         if color == s.solid:  # the watcher also fires for other files and repeated rewrites
             return False
         s.solid = color
@@ -199,6 +198,11 @@ class Controller:
 
     def scheme_available(self):
         return self._scheme_colors() is not None
+
+    def _wallpaper_color(self, role):
+        """The keyboard color for `role` of the current wallpaper scheme, or None without one."""
+        scheme = self._scheme_colors()
+        return wallpaper_color(scheme[role]) if scheme is not None else None
 
     def _scheme_colors(self):
         return self.scheme_source.colors() if self.scheme_source is not None else None
