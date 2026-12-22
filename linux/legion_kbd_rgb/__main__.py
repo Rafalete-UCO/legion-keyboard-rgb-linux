@@ -18,6 +18,7 @@ usage: legion-kbd-rgb COMMAND
   aurora [SECONDS]  color cycle, optionally setting its length (2-20)
   brightness [N]    print the brightness, or set it: 60, +10 or -10 (10-100 %)
   status            print the current mode
+  probe             describe the ITE controllers (read-only, needs no daemon)
   quit              stop the daemon
   hand-back         return the keyboard to the firmware if the daemon died
                     without doing it (run by systemd after the daemon stops)
@@ -62,6 +63,10 @@ def main():
         except QmlLoadError as e:
             logging.error("%s", e)
             return EX_CONFIG
+    if args == ["probe"]:
+        from .probe import report
+        print(report(), end="")
+        return 0
     if args == ["hand-back"]:
         import logging
         logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
