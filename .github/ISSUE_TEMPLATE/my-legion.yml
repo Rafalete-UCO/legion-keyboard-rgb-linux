@@ -1,0 +1,59 @@
+name: My Legion
+description: Report what happened on a Legion other than the 15AHP11, whether it worked or not.
+title: "My Legion: "
+labels: ["needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Only the Legion 5 15AHP11 (`048D:C615`) is verified. Your answers, including "it did not work", help with other models.
+        See [Try it on another Legion](https://github.com/Rafalete-UCO/legion-keyboard-rgb-linux#try-it-on-another-legion) for how to get them. Do not change report sizes.
+  - type: input
+    id: model
+    attributes:
+      label: Laptop model
+      description: The name on the box or the sticker, and what kind of keyboard lighting it has.
+      placeholder: Legion 5 15AHP11, single-zone RGB
+    validations:
+      required: true
+  - type: textarea
+    id: dmi
+    attributes:
+      label: Machine type
+      description: Output of `cat /sys/class/dmi/id/product_name /sys/class/dmi/id/product_version`
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: lsusb
+    attributes:
+      label: USB controller
+      description: Output of `lsusb -d 048d:`
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: probe
+    attributes:
+      label: Probe output
+      description: Output of `legion-kbd-rgb probe` (from a checkout, `./legion-kbd-rgb probe` in `linux/`). It only reads `/sys`.
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: desktop
+    attributes:
+      label: Distribution and desktop
+      placeholder: CachyOS, Hyprland 0.57
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What worked and what did not
+      description: >-
+        Did you add the ID? Did the keyboard change color? Did Off, Aurora and brightness work? Did the keyboard go back
+        to its own lighting after stopping the service? If only probe was run, say so. Errors from
+        `journalctl --user -b -u legion-kbd-rgb` and `journalctl -b -u 'legion-kbd-rgb-firmware*'` help.
+    validations:
+      required: true
