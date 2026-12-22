@@ -39,8 +39,9 @@ Holding only works where the hotkey is the Hyprland global shortcut, and the pan
 | Backspace | Edit the current code |
 | Ctrl+V | Paste a code |
 | Click a *Wallpaper* swatch | Preview that role of the [wallpaper scheme](#command-line); keeping it makes Solid follow the wallpaper with that role. While Solid follows the wallpaper, its role is already marked. Without a scheme, the row says so. |
-| Enter, or click outside the panel | Keep the color |
-| Esc | Cancel and restore the previous color and brightness |
+| Drag the slider under the swatches | Set the [wallpaper saturation](#command-line), from white on the left to the role's pure hue on the right. The swatches change live, and so does the keyboard while a swatch is chosen. The slider is only there while there is a wallpaper scheme. |
+| Enter, or click outside the panel | Keep the color, and the wallpaper saturation even if the color was picked by hand |
+| Esc | Cancel and restore the previous color, brightness and wallpaper saturation |
 
 
 ### Hold in Off

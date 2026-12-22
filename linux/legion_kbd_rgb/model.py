@@ -125,7 +125,9 @@ class Controller:
 
     Tap: next mode. Hold: open the color wheel in Solid, step the speed in Aurora.
     `view` receives render(settings, transition=), show_mode(settings), show_adjust(settings),
-    show_brightness(settings), open_picker(settings, swatches) and set_ticking(bool); while ticking, tick() must be called about every 30 ms.
+    show_brightness(settings), open_picker(settings, swatches, hues), show_swatches(swatches) and set_ticking(bool);
+    while ticking, tick() must be called about every 30 ms. `swatches` are {role: keyboard color} of the wallpaper
+    scheme at the wallpaper saturation and `hues` the same at 100 %, or None without a scheme.
     render's `transition` tells a change of the keyboard's color, which moves there gradually,
     from restoring it or a preview, shown at once (see Transition in GLOSSARY.md).
     `scheme_source` is a scheme source (see scheme.py), or None when there is none.
@@ -160,6 +162,15 @@ class Controller:
     def preview_brightness(self, percent):
         self.settings.brightness = clamp_brightness(percent)
         self.view.render(self.settings, transition=False)
+
+    def preview_wallpaper_saturation(self, percent, role=None):
+        """The wheel's wallpaper saturation slider moved: offer the swatches at it and, when the swatch of `role`
+        is chosen, show that role on the keyboard. Saves nothing yet."""
+        self.settings.wallpaper_saturation = clamp_wallpaper_saturation(percent)
+        swatches = self._swatches()
+        self.view.show_swatches(swatches)
+        if role is not None and swatches is not None:
+            self.preview_solid(swatches[role])
 
     def set_brightness(self, percent):
         self.preview_brightness(percent)
@@ -246,20 +257,23 @@ class Controller:
         """Remember the current look, preview the solid color and open the color wheel."""
         s = self.settings
         if self._before_wheel is None:  # already open: keep the look from before the first open
-            self._before_wheel = (s.mode, s.solid, s.brightness, s.following, s.role)
+            self._before_wheel = (s.mode, s.solid, s.brightness, s.following, s.role, s.wallpaper_saturation)
         self.preview_solid(s.solid)
-        self.view.open_picker(s, self._swatches())
+        self.view.open_picker(s, self._swatches(), self._swatches(MAX_WALLPAPER_SATURATION))
 
-    def _swatches(self):
-        """{role: keyboard color} of the current wallpaper scheme for the wheel, or None without one."""
+    def _swatches(self, saturation=None):
+        """{role: keyboard color} of the current wallpaper scheme for the wheel, at the wallpaper saturation
+        or `saturation`, or None without a scheme."""
         scheme = self._scheme_colors()
-        saturation = self.settings.wallpaper_saturation
+        saturation = self.settings.wallpaper_saturation if saturation is None else saturation
         return {role: wallpaper_color(scheme[role], saturation) for role in Role} if scheme is not None else None
 
-    def accept_wheel(self, rgb, brightness, role=None):
+    def accept_wheel(self, rgb, brightness, role=None, wallpaper_saturation=None):
         """Keep the wheel's color by hand, or follow `role` when a wallpaper swatch was chosen.
-        A swatch whose scheme has gone since keeps its color by hand."""
+        A swatch whose scheme has gone since keeps its color by hand. The wallpaper saturation is kept either way."""
         self._before_wheel = None
+        if wallpaper_saturation is not None:
+            self.settings.wallpaper_saturation = clamp_wallpaper_saturation(wallpaper_saturation)
         self.preview_brightness(brightness)
         if role is not None:
             try:
@@ -269,12 +283,12 @@ class Controller:
         self.set_solid(rgb)
 
     def cancel_wheel(self):
-        """Put back the mode, color, brightness and wallpaper following the wheel was opened with; saves nothing,
-        unless the wallpaper scheme changed meanwhile: then its new color is taken now."""
+        """Put back the mode, color, brightness, wallpaper following and wallpaper saturation the wheel was opened
+        with; saves nothing, unless the wallpaper scheme changed meanwhile: then its new color is taken now."""
         if self._before_wheel is None:
             return
         s = self.settings
-        s.mode, s.solid, s.brightness, s.following, s.role = self._before_wheel
+        s.mode, s.solid, s.brightness, s.following, s.role, s.wallpaper_saturation = self._before_wheel
         self._before_wheel = None
         self.view.render(s, transition=True)
         self.scheme_changed()  # ignored while the wheel was open

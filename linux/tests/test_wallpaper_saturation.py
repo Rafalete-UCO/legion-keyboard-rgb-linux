@@ -111,5 +111,89 @@ class WallpaperSaturationSwatchesTest(unittest.TestCase):
         self.assertEqual(view.swatches[-1][Role.TERTIARY], (255, 127, 127))
 
 
+class WheelView(SwatchView):
+    """Records what the color wheel is told while open, and how the keyboard changes."""
+
+    def __init__(self):
+        super().__init__()
+        self.transitions = []
+
+    def render(self, s, *, transition):
+        super().render(s, transition=transition)
+        self.transitions.append(transition)
+
+    def show_swatches(self, swatches):
+        self.swatches.append(swatches)
+
+
+class WallpaperSaturationWheelTest(unittest.TestCase):
+    """The color wheel's wallpaper saturation slider: preview, accept and cancel."""
+
+    def setUp(self):
+        self.view = WheelView()
+        self.source = MemorySchemeSource(dict(PASTEL))
+        self.store = MemorySettingsStore(Settings(Mode.SOLID, solid=(1, 2, 3), cycle=8, brightness=50))
+        self.c = Controller(self.store, self.view, scheme_source=self.source)
+        self.s = self.c.settings
+
+    def run_line(self, line):
+        return commands.execute(line, self.c)
+
+    def test_dragging_it_updates_the_swatches_without_touching_the_keyboard(self):
+        self.c.open_wheel()
+        rendered, saves = len(self.view.rendered), self.store.saves
+        self.c.preview_wallpaper_saturation(50)
+        self.assertEqual(self.view.swatches[-1][Role.SECONDARY], PALE_GREEN)
+        self.assertEqual(len(self.view.rendered), rendered)
+        self.assertEqual(self.store.saves, saves)
+
+    def test_with_a_swatch_chosen_the_keyboard_previews_that_role_at_once(self):
+        self.c.open_wheel()
+        self.c.preview_wallpaper_saturation(50, Role.SECONDARY)
+        self.assertEqual(self.view.rendered[-1], (Mode.SOLID, PALE_GREEN, 50))
+        self.assertFalse(self.view.transitions[-1])
+
+    def test_it_is_clamped(self):
+        self.c.open_wheel()
+        self.c.preview_wallpaper_saturation(150, Role.SECONDARY)
+        self.assertEqual(self.view.rendered[-1], (Mode.SOLID, (0, 255, 0), 50))
+
+    def test_enter_saves_it_with_a_swatch(self):
+        self.c.open_wheel()
+        self.c.preview_wallpaper_saturation(50, Role.SECONDARY)
+        self.c.accept_wheel(PALE_GREEN, 50, Role.SECONDARY, 50)
+        self.assertEqual(self.run_line("status"), "solid color=#7FFF7F cycle=8s brightness=50% wallpaper=secondary")
+        self.assertEqual(self.store.saved.wallpaper_saturation, 50)
+
+    def test_enter_saves_it_with_a_color_by_hand(self):
+        self.c.open_wheel()
+        self.c.preview_wallpaper_saturation(50)
+        self.c.accept_wheel((255, 128, 0), 50, None, 50)
+        self.assertEqual(self.view.rendered[-1], (Mode.SOLID, (255, 128, 0), 50))
+        self.assertEqual(self.store.saved.wallpaper_saturation, 50)
+        self.assertEqual(self.run_line("wallpaper saturation"), "50%")
+
+    def test_enter_takes_the_value_the_wheel_hands_back(self):
+        self.c.open_wheel()
+        self.c.accept_wheel((255, 128, 0), 50, None, 30)
+        self.assertEqual(self.store.saved.wallpaper_saturation, 30)
+
+    def test_esc_restores_the_saturation_color_and_brightness_from_before(self):
+        self.run_line("solid wallpaper secondary")
+        self.c.open_wheel()
+        self.c.preview_wallpaper_saturation(50, Role.SECONDARY)
+        self.c.preview_brightness(80)
+        self.c.cancel_wheel()
+        self.assertEqual(self.view.rendered[-1], (Mode.SOLID, (0, 255, 0), 50))
+        self.assertEqual(self.run_line("wallpaper saturation"), "100%")
+        self.assertEqual(self.store.saved.wallpaper_saturation, 100)
+
+    def test_the_wheel_opens_with_the_pure_hue_of_each_role_for_the_track(self):
+        self.run_line("wallpaper saturation 0")
+        self.c.open_wheel()
+        self.assertEqual(self.view.swatches[-1][Role.SECONDARY], (255, 255, 255))
+        self.assertEqual(self.view.hues[-1][Role.SECONDARY], (0, 255, 0))
+
+
 if __name__ == "__main__":
     unittest.main()
