@@ -21,10 +21,13 @@ from pathlib import Path
 SUPPORTED_HID_IDS = (
     "0003:0000048D:0000C615",  # Legion 5 15AHP11 (83Q7)
 )
-# Usage page 0xFF89, usage 0x07, feature report 7 with 0x03BF data bytes.
+# The 15AHP11's declaration on interface 00: usage page 0xFF89, usage 0x07, feature report 7 with
+# 0x03BF data bytes.
 COLLECTION = bytes.fromhex("0689ff0907a10185070901150026ff00750896bf03b100c0")
-# Exactly what the descriptor declares. An over-long report (to the LampArray interface) has put
-# this controller into its firmware upgrade mode, so never send any other size.
+REPORT_ID = 7
+# Including the report ID. An over-long report (to the LampArray interface) has put this
+# controller into its firmware upgrade mode, so report 7 is sent only to a node whose descriptor
+# declares it as a feature report of exactly this size.
 REPORT_LEN = 960
 MODES = {"app": 0, "firmware": 1}
 # The same controller's LampArray interface (01): Usage Page 0x59, Usage 1, Collection(Application).
@@ -33,7 +36,44 @@ AUTONOMOUS_ON = bytes([6, 1])  # LampArrayControl, exactly 2 bytes
 SYSFS = Path("/sys/class/hidraw")
 
 
-def _find(matches, what, sysfs=None):
+class Refused(OSError):
+    """A supported controller declares report 7 with another size: it is never sent."""
+
+
+def feature_report_len(descriptor, report_id):
+    """Bytes (report ID included) of the feature report `report_id` that a HID report descriptor
+    declares, or None if it declares none or cannot be read to the end."""
+    bits, globals_, stack, i = {}, {}, [], 0
+    while i < len(descriptor):
+        prefix = descriptor[i]
+        if prefix == 0xFE:  # long item: size byte, tag byte, data
+            if i + 1 >= len(descriptor):
+                return None
+            i += 3 + descriptor[i + 1]
+            continue
+        size = (0, 1, 2, 4)[prefix & 3]
+        if i + 1 + size > len(descriptor):
+            return None  # truncated
+        value = int.from_bytes(descriptor[i + 1:i + 1 + size], "little")
+        kind, tag = (prefix >> 2) & 3, prefix >> 4
+        i += 1 + size
+        if kind == 1:  # global
+            if tag == 0xA:
+                stack.append(dict(globals_))
+            elif tag == 0xB:
+                globals_ = stack.pop() if stack else {}
+            else:
+                globals_[tag] = value
+        elif kind == 0 and tag == 0xB:  # Feature
+            rid = globals_.get(8, 0)
+            bits[rid] = bits.get(rid, 0) + globals_.get(7, 0) * globals_.get(9, 0)
+    if i != len(descriptor) or report_id not in bits:
+        return None
+    return (bits[report_id] + 7) // 8 + (1 if report_id else 0)
+
+
+def _nodes(sysfs=None):
+    """(path, descriptor) of each hidraw node of a supported controller."""
     hid_ids = {"HID_ID=" + i for i in SUPPORTED_HID_IDS}
     for node in sorted((sysfs or SYSFS).glob("hidraw*")):
         try:
@@ -41,17 +81,29 @@ def _find(matches, what, sysfs=None):
             descriptor = (node / "device/report_descriptor").read_bytes()
         except OSError:
             continue
-        if hid_ids.intersection(uevent.splitlines()) and matches(descriptor):
-            return f"/dev/{node.name}"
-    raise FileNotFoundError(f"no supported keyboard {what}")
+        if hid_ids.intersection(uevent.splitlines()):
+            yield f"/dev/{node.name}", descriptor
 
 
 def find_device(sysfs=None):
-    return _find(lambda d: COLLECTION in d, "controller", sysfs)
+    """The node whose descriptor declares feature report 7 of REPORT_LEN bytes. Raises Refused if
+    a supported controller declares report 7 with another size."""
+    refused = None
+    for path, descriptor in _nodes(sysfs):
+        length = feature_report_len(descriptor, REPORT_ID)
+        if length == REPORT_LEN:
+            return path
+        if length is not None:
+            refused = refused or Refused(f"{path} declares feature report {REPORT_ID} of {length} bytes, "
+                                         f"not {REPORT_LEN}: refusing to send it")
+    raise refused or FileNotFoundError("no supported keyboard controller")
 
 
 def find_lamp_array(sysfs=None):
-    return _find(lambda d: d.startswith(LAMP_ARRAY_PREFIX), "LampArray interface", sysfs)
+    for path, descriptor in _nodes(sysfs):
+        if descriptor.startswith(LAMP_ARRAY_PREFIX):
+            return path
+    raise FileNotFoundError("no supported keyboard LampArray interface")
 
 
 def report(mode):
@@ -98,6 +150,9 @@ def main(argv=None):
     try:
         send(mode)
         print("ok", flush=True)
+    except Refused as e:
+        print(e, file=sys.stderr, flush=True)  # the journal: the daemon only says the switch failed
+        print(f"error: {e}", flush=True)
     except OSError as e:
         print(f"error: {e}", flush=True)
     return 0
