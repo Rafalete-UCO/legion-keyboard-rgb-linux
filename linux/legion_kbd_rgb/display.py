@@ -1,6 +1,8 @@
 """The Controller's view (Display port): delegates to the OSD, the color wheel, the tray and the keyboard."""
 from PySide6.QtCore import QTimer
 
+from .model import followed_role
+
 
 class Display:
     def __init__(self, osd, picker, tray, lighting, tick, parent=None):
@@ -25,9 +27,9 @@ class Display:
         else:
             self.osd.show_mode(s)
 
-    def open_picker(self, s):
+    def open_picker(self, s, swatches=None):
         self.osd.hide()
-        self.picker.open(s.solid, s.brightness)
+        self.picker.open(s.solid, s.brightness, swatches, followed_role(s))
 
     def set_ticking(self, on):
         self._ticker.start() if on else self._ticker.stop()
