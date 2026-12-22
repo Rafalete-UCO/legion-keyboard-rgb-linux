@@ -11,9 +11,9 @@ class WallpaperTrayTest(unittest.TestCase):
     """What the tray shows about following the wallpaper."""
 
     def setUp(self):
-        self.scheme = MemorySchemeSource(dict(PASTEL))
+        self.source = MemorySchemeSource(dict(PASTEL))
         self.store = MemorySettingsStore(Settings(Mode.AURORA, solid=(1, 2, 3), cycle=8, brightness=50))
-        self.c = Controller(self.store, RecordingView(), scheme=self.scheme)
+        self.c = Controller(self.store, RecordingView(), scheme_source=self.source)
         self.s = self.c.settings
 
     def run_line(self, line):
@@ -50,8 +50,8 @@ class WallpaperTrayTest(unittest.TestCase):
 
     def test_the_scheme_is_available_only_while_the_source_has_one(self):
         self.assertTrue(self.c.scheme_available())
-        self.scheme.scheme = None
+        self.source.scheme = None
         self.assertFalse(self.c.scheme_available())
-        self.scheme.scheme = dict(PASTEL)
+        self.source.scheme = dict(PASTEL)
         self.assertTrue(self.c.scheme_available())
         self.assertFalse(Controller(self.store, RecordingView()).scheme_available())

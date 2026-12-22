@@ -40,9 +40,16 @@ class FileSettingsStoreTest(unittest.TestCase):
         loaded = self.store.load()
         self.assertEqual((loaded.following, loaded.role), (False, "primary"))
 
+    def test_an_unknown_role_becomes_primary_and_keeps_the_rest(self):
+        self.file.parent.mkdir()
+        self.file.write_text('{"mode": 1, "solid": "#010203", "cycle": 5, "brightness": 40, "following": true, "role": "accent"}')
+        with self.assertLogs("legion_kbd_rgb.store", "WARNING"):
+            loaded = self.store.load()
+        self.assertEqual(loaded, Settings(Mode.SOLID, (1, 2, 3), 5, 40, following=True, role="primary"))
+
     def test_bad_state_falls_back(self):
         self.file.parent.mkdir()
-        for text in ("", "[]", '{"mode": 1, "solid": "#010203", "cycle": 3, "role": "accent"}', '{"mode": 9, "solid": "#000000", "cycle": 3}', '{"mode":1,"solid":5,"cycle":3}'):
+        for text in ("", "[]", '{"mode": 9, "solid": "#000000", "cycle": 3}', '{"mode":1,"solid":5,"cycle":3}'):
             self.file.write_text(text)
             self.assertEqual(self.store.load(), Settings())
 

@@ -1,7 +1,7 @@
 """The one table of commands, shared by the CLI and the daemon's socket. Pure: no Qt."""
 from dataclasses import dataclass
 
-from .model import ROLES, Mode, NoWallpaperScheme, clamp_cycle, hex_of, parse_hex
+from .model import Mode, NoWallpaperScheme, Role, clamp_cycle, hex_of, parse_hex, parse_role
 
 
 class CommandError(ValueError):
@@ -23,18 +23,23 @@ def _color(text):
 
 @dataclass(frozen=True)
 class FollowWallpaper:
-    role: str = None  # None: the last role chosen
+    role: Role = None  # None: the last role chosen
 
 
-def _solid(first, *rest):
-    """'#RRGGBB', 'wallpaper' or 'wallpaper ROLE'."""
-    if first != "wallpaper":
-        if rest:
-            raise CommandError("too many arguments for solid")
-        return _color(first)
-    if rest and rest[0] not in ROLES:
-        raise CommandError(f"unknown role {rest[0]!r}, expected one of {', '.join(ROLES)}")
-    return FollowWallpaper(rest[0] if rest else None)
+def _solid(*args):
+    """'#RRGGBB', 'wallpaper' or 'wallpaper ROLE'. Checks its own number of arguments,
+    which depends on the first one."""
+    match args:
+        case ("wallpaper",):
+            return FollowWallpaper()
+        case ("wallpaper", role):
+            try:
+                return FollowWallpaper(parse_role(role))
+            except ValueError as e:
+                raise CommandError(str(e)) from None
+        case (color,):
+            return _color(color)
+    raise CommandError("too many arguments for solid")
 
 
 def _seconds(text):
@@ -52,10 +57,11 @@ def _brightness(text):
         raise CommandError(f"bad brightness {text!r}") from e
 
 
-# name -> (converter for the optional arguments, most arguments); (None, 0): takes no argument
+# name -> (converter for the optional arguments, most arguments); (None, 0): takes no argument;
+# most None: the converter checks the number itself
 _ARGUMENTS = {
     "next": (None, 0), "off": (None, 0), "pick": (None, 0), "status": (None, 0), "quit": (None, 0),
-    "solid": (_solid, 2), "aurora": (_seconds, 1), "brightness": (_brightness, 1),
+    "solid": (_solid, None), "aurora": (_seconds, 1), "brightness": (_brightness, 1),
 }
 
 
@@ -71,7 +77,7 @@ def parse(line):
     if name not in _ARGUMENTS:
         raise CommandError(f"unknown command {name}")
     convert, most = _ARGUMENTS[name]
-    if len(args) > most:
+    if most is not None and len(args) > most:
         raise CommandError(f"too many arguments for {name}")
     return Action(name, convert(*args) if args else None)
 

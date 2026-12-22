@@ -11,7 +11,6 @@ DEFAULT_SOLID = (0x58, 0x05, 0xFF)  # firmware default of the Legion 5 15AHP11
 MIN_CYCLE, MAX_CYCLE, DEFAULT_CYCLE = 2, 20, 8  # Aurora: seconds per color cycle
 MIN_BRIGHTNESS, MAX_BRIGHTNESS, BRIGHTNESS_STEP = 10, 100, 10  # percent
 
-ROLES = ("primary", "secondary", "tertiary")  # roles of the wallpaper scheme, see GLOSSARY.md
 GREY_SATURATION = 0.05    # a role below this has no real hue: show white (ADR 0002)
 
 HOLD_THRESHOLD = 0.4      # shorter press = tap (next mode)
@@ -27,6 +26,21 @@ class Mode(enum.IntEnum):
 
 # The one name of each mode, read by the tray, its tooltip and the OSD.
 MODE_LABELS = {Mode.OFF: "Off", Mode.SOLID: "Solid", Mode.AURORA: "Aurora"}
+
+
+class Role(enum.StrEnum):
+    """A color of the wallpaper scheme, see GLOSSARY.md. Its value is its name in the CLI,
+    state.json and Caelestia's scheme.json."""
+    PRIMARY = "primary"
+    SECONDARY = "secondary"
+    TERTIARY = "tertiary"
+
+
+def parse_role(text):
+    try:
+        return Role(text)
+    except (ValueError, TypeError):
+        raise ValueError(f"unknown role {text!r}, expected one of {', '.join(Role)}") from None
 
 
 def hsv(hue, sat=1.0):
@@ -75,7 +89,7 @@ class Settings:
     cycle: int = DEFAULT_CYCLE
     brightness: int = MAX_BRIGHTNESS
     following: bool = False  # following the wallpaper: Solid takes its color from `role`
-    role: str = ROLES[0]
+    role: Role = Role.PRIMARY
 
 
 def mode_label(settings):
@@ -102,12 +116,12 @@ class Controller:
     Tap: next mode. Hold: open the color wheel in Solid, step the speed in Aurora.
     `view` receives render(settings), show_mode(settings), show_adjust(settings),
     show_brightness(settings), open_picker(settings) and set_ticking(bool); while ticking, tick() must be called about every 30 ms.
-    `scheme` is a scheme source (see scheme.py), or None when there is none.
+    `scheme_source` is a scheme source (see scheme.py), or None when there is none.
     """
 
-    def __init__(self, store, view, clock=time.monotonic, scheme=None):
+    def __init__(self, store, view, clock=time.monotonic, scheme_source=None):
         self.store = store
-        self.scheme = scheme
+        self.scheme_source = scheme_source
         self.settings = store.load()
         self.view = view
         self.clock = clock
@@ -157,11 +171,11 @@ class Controller:
         """Switch to Solid following the wallpaper, with `role` or the last one chosen.
         Raises NoWallpaperScheme, changing nothing, when there is no wallpaper scheme."""
         role = role or self.settings.role
-        scheme = self._scheme_colors()
-        if scheme is None:
+        color = self._wallpaper_color(role)
+        if color is None:
             raise NoWallpaperScheme
         s = self.settings
-        s.following, s.role, s.solid = True, role, wallpaper_color(scheme[role])
+        s.following, s.role, s.solid = True, role, color
         self.apply(Mode.SOLID)
 
     def scheme_changed(self):
@@ -170,31 +184,48 @@ class Controller:
         With no scheme, the last good color stays and following goes on.
         Ignored while the color wheel is open, so its preview stays."""
         s = self.settings
-        if not s.following or self._before_wheel is not None:
+        if self._before_wheel is not None or not self._take_wallpaper_color():
             return
-        scheme = self._scheme_colors()
-        if scheme is None:
-            log.warning("No wallpaper scheme found; keeping the last color")
-            return
-        color = wallpaper_color(scheme[s.role])
-        if color == s.solid:  # the watcher also fires for other files and repeated rewrites
-            return
-        s.solid = color
         if s.mode == Mode.SOLID:
             self.view.render(s)
         self.store.save(s)
 
+    def start(self):
+        """Show the saved settings without the OSD. While following, take the wallpaper's
+        current color first: it may have changed while the daemon was not running."""
+        self._take_wallpaper_color()
+        self.apply(show=False)
+
+    def _take_wallpaper_color(self):
+        """While following, set solid to the followed role's color. Returns whether it changed."""
+        s = self.settings
+        if not s.following:
+            return False
+        color = self._wallpaper_color(s.role)
+        if color is None:
+            log.warning("No wallpaper scheme found; keeping the last color")
+            return False
+        if color == s.solid:  # the watcher also fires for other files and repeated rewrites
+            return False
+        s.solid = color
+        return True
+
     def scheme_available(self):
         return self._scheme_colors() is not None
 
+    def _wallpaper_color(self, role):
+        """The keyboard color for `role` of the current wallpaper scheme, or None without one."""
+        scheme = self._scheme_colors()
+        return wallpaper_color(scheme[role]) if scheme is not None else None
+
     def _scheme_colors(self):
-        return self.scheme.colors() if self.scheme is not None else None
+        return self.scheme_source.colors() if self.scheme_source is not None else None
 
     def open_wheel(self):
         """Remember the current look, preview the solid color and open the color wheel."""
         s = self.settings
         if self._before_wheel is None:  # already open: keep the look from before the first open
-            self._before_wheel = (s.mode, s.solid, s.brightness)
+            self._before_wheel = (s.mode, s.solid, s.brightness, s.following, s.role)
         self.preview_solid(s.solid)
         self.view.open_picker(s)
 
@@ -204,13 +235,15 @@ class Controller:
         self.set_solid(rgb)
 
     def cancel_wheel(self):
-        """Put back the mode, color and brightness the wheel was opened with; saves nothing."""
+        """Put back the mode, color, brightness and wallpaper following the wheel was opened with; saves nothing,
+        unless the wallpaper scheme changed meanwhile: then its new color is taken now."""
         if self._before_wheel is None:
             return
         s = self.settings
-        s.mode, s.solid, s.brightness = self._before_wheel
+        s.mode, s.solid, s.brightness, s.following, s.role = self._before_wheel
         self._before_wheel = None
         self.view.render(s)
+        self.scheme_changed()  # ignored while the wheel was open
 
     def next(self):
         """Next mode, for `next` commands from any source. Ignored when it comes less than

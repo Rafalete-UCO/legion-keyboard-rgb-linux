@@ -5,19 +5,19 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from legion_kbd_rgb.scheme import CaelestiaScheme, default_caelestia_file
+from legion_kbd_rgb.scheme import CaelestiaSchemeSource, default_caelestia_file
 
 # The parts of a real Caelestia scheme.json the keyboard reads, plus a few it ignores.
 SCHEME = {"name": "dynamic", "flavour": "default", "mode": "dark", "variant": "tonalspot",
           "colours": {"primary": "cbc0ed", "secondary": "c9c3dc", "tertiary": "eeb8ca", "surface": "141318"}}
 
 
-class CaelestiaSchemeTest(unittest.TestCase):
+class CaelestiaSchemeSourceTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.file = Path(tmp.name) / "scheme.json"
-        self.source = CaelestiaScheme(self.file)
+        self.source = CaelestiaSchemeSource(self.file)
 
     def write(self, text):
         self.file.write_text(text)

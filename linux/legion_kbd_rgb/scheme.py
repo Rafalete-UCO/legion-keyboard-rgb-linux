@@ -1,13 +1,13 @@
 """Scheme sources: where the Controller reads the wallpaper scheme.
 
-A scheme source has `colors()`, which returns {role: (r, g, b)} for every role in ROLES,
+A scheme source has `colors()`, which returns {role: (r, g, b)} for every Role,
 or None when no wallpaper scheme is available.
 """
 import json
 import os
 from pathlib import Path
 
-from .model import ROLES, parse_hex
+from .model import Role, parse_hex
 
 
 def default_caelestia_file():
@@ -15,7 +15,7 @@ def default_caelestia_file():
     return Path(base) / "caelestia/scheme.json"
 
 
-class CaelestiaScheme:
+class CaelestiaSchemeSource:
     """Caelestia's scheme.json, read again on every call. A missing or corrupt file,
     or one without every role, is no scheme."""
 
@@ -24,8 +24,8 @@ class CaelestiaScheme:
 
     def colors(self):
         try:
-            colours = json.loads(self.path.read_text())["colours"]
-            return {role: parse_hex(colours[role]) for role in ROLES}
+            colors = json.loads(self.path.read_text())["colours"]
+            return {role: parse_hex(colors[role]) for role in Role}
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             return None
 
