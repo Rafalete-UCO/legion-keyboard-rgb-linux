@@ -79,6 +79,17 @@ class SystemStoppingTests(unittest.TestCase):
             raise FileNotFoundError("systemctl")
         self.assertFalse(system_is_stopping(boom))
 
+    def test_systemctl_is_given_a_short_timeout_and_a_hang_does_not_count_as_stopping(self):
+        import subprocess
+        from legion_kbd_rgb.worker import system_is_stopping
+        seen = {}
+
+        def hang(*a, **k):
+            seen.update(k)
+            raise subprocess.TimeoutExpired("systemctl", k["timeout"])
+        self.assertFalse(system_is_stopping(hang))
+        self.assertLessEqual(seen["timeout"], 2)
+
 
 class WorkerTests(unittest.TestCase):
     def start(self, lamp):
