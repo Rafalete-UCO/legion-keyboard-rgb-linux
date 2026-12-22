@@ -38,7 +38,7 @@ class CliErrorTest(unittest.TestCase):
         with mock.patch("legion_kbd_rgb.app.run", boom), mock.patch.object(cli, "send", side_effect=FileNotFoundError), \
              self.assertLogs(level="ERROR") as logs:
             code, _ = run_cli("daemon")
-        self.assertEqual(code, 78)
+        self.assertEqual(code, cli.EX_CONFIG)
         self.assertEqual(len(logs.output), 1)
         self.assertNotIn("Traceback", logs.output[0])
         self.assertIn("qml6-module-org-kde-layershell", logs.output[0])

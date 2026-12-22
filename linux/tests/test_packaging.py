@@ -4,10 +4,10 @@ import re
 import unittest
 from pathlib import Path
 
+from legion_kbd_rgb.__main__ import EX_CONFIG
+
 ROOT = Path(__file__).resolve().parent.parent
 DESKTOP = "legion-kbd-rgb.desktop"
-
-
 SHUTDOWN_UNIT = "legion-kbd-rgb-firmware-shutdown.service"
 
 
@@ -28,16 +28,12 @@ def words(section, key):
 
 class UserServiceTest(unittest.TestCase):
     def test_only_starts_in_a_wayland_session(self):
-        unit = configparser.ConfigParser(strict=False, interpolation=None)
-        unit.optionxform = str
-        unit.read_string(read("legion-kbd-rgb.service"))
+        unit = unit_file("legion-kbd-rgb.service")
         self.assertIn("WAYLAND_DISPLAY", unit["Unit"].get("ConditionEnvironment", ""))
 
     def test_does_not_restart_when_the_daemon_reports_a_configuration_error(self):
-        unit = configparser.ConfigParser(strict=False, interpolation=None)
-        unit.optionxform = str
-        unit.read_string(read("legion-kbd-rgb.service"))
-        self.assertIn("78", unit["Service"].get("RestartPreventExitStatus", "").split())
+        unit = unit_file("legion-kbd-rgb.service")
+        self.assertIn(str(EX_CONFIG), words(unit["Service"], "RestartPreventExitStatus"))
 
 
 class ShutdownHandBackUnitTest(unittest.TestCase):
@@ -101,6 +97,7 @@ class DesktopEntryTest(unittest.TestCase):
     def test_app_declares_the_desktop_file_name(self):
         self.assertIn('setDesktopFileName("legion-kbd-rgb")', read("legion_kbd_rgb/app.py"))
         self.assertEqual(DESKTOP, "legion-kbd-rgb.desktop")
+
 
 class PortalRegistrationTest(unittest.TestCase):
     def test_qt_is_told_not_to_register_with_the_portal_before_the_app_exists(self):

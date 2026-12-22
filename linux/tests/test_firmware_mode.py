@@ -26,7 +26,6 @@ class FirmwareModeTest(unittest.TestCase):
             self.assertEqual(firmware_mode.find_device(Path(tmp)), "/dev/hidraw2")
 
 
-
 def fake_keyboard(sysfs, lamp_array=True):
     """The 15AHP11 controller as sysfs shows it: LampArray on interface 01, report 7 on 00."""
     nodes = [("hidraw3", firmware_mode.COLLECTION)]

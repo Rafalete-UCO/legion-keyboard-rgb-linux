@@ -20,6 +20,15 @@ def hid_id(vendor, product):
     return f"0003:{vendor:08X}:{product:08X}"
 
 
+def lamp_autonomous_on():
+    """The LampArrayControl report lamp.py sends to give the lamps back to the firmware."""
+    keyboard = lamp.Lamp()
+    keyboard._fd = -1
+    with mock.patch.object(lamp, "_set_feature") as set_feature, mock.patch.object(lamp, "set_firmware_mode"):
+        keyboard.release_to_firmware()
+    return set_feature.call_args.args[1]
+
+
 class FirmwareParityTest(unittest.TestCase):
     def test_device_identity_matches(self):
         self.assertEqual(firmware_mode.HID_ID, "HID_ID=" + hid_id(lamp.VENDOR, lamp.VERIFIED_PRODUCT))
@@ -27,6 +36,7 @@ class FirmwareParityTest(unittest.TestCase):
     def test_lamp_array_identity_and_control_report_match(self):
         self.assertEqual(firmware_mode.LAMP_ARRAY_PREFIX, lamp.LAMP_ARRAY_PREFIX)
         self.assertEqual(len(firmware_mode.AUTONOMOUS_ON), lamp.CONTROL_LEN)
+        self.assertEqual(firmware_mode.AUTONOMOUS_ON, lamp_autonomous_on())
 
     def test_feature_report_ioctl_matches(self):
         with mock.patch.object(firmware_mode, "find_device", return_value="/dev/hidrawX"), \
