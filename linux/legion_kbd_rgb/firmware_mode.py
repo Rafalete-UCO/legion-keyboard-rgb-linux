@@ -40,36 +40,34 @@ class Refused(OSError):
     """A supported controller declares report 7 with another size: it is never sent."""
 
 
-def feature_report_len(descriptor, report_id):
-    """Bytes (report ID included) of the feature report `report_id` that a HID report descriptor
-    declares, or None if it declares none or cannot be read to the end."""
-    bits, globals_, stack, i = {}, {}, [], 0
+def feature_report_sizes(descriptor):
+    """{report ID: bytes, the ID included} for the feature reports a HID report descriptor
+    declares. A truncated item and whatever follows it are ignored, so nothing is counted that the
+    descriptor does not fully declare."""
+    bits, glob, stack, i = {}, {7: 0, 8: 0, 9: 0}, [], 0  # Report Size, Report ID, Report Count
     while i < len(descriptor):
         prefix = descriptor[i]
-        if prefix == 0xFE:  # long item: size byte, tag byte, data
+        if prefix == 0xFE:  # long item: data length in the next byte, then its tag
             if i + 1 >= len(descriptor):
-                return None
+                break
             i += 3 + descriptor[i + 1]
             continue
-        size = (0, 1, 2, 4)[prefix & 3]
-        if i + 1 + size > len(descriptor):
-            return None  # truncated
-        value = int.from_bytes(descriptor[i + 1:i + 1 + size], "little")
+        length = (0, 1, 2, 4)[prefix & 3]
+        if i + 1 + length > len(descriptor):
+            break
+        value = int.from_bytes(descriptor[i + 1:i + 1 + length], "little")
         kind, tag = (prefix >> 2) & 3, prefix >> 4
-        i += 1 + size
-        if kind == 1:  # global
-            if tag == 0xA:
-                stack.append(dict(globals_))
-            elif tag == 0xB:
-                globals_ = stack.pop() if stack else {}
-            else:
-                globals_[tag] = value
-        elif kind == 0 and tag == 0xB:  # Feature
-            rid = globals_.get(8, 0)
-            bits[rid] = bits.get(rid, 0) + globals_.get(7, 0) * globals_.get(9, 0)
-    if i != len(descriptor) or report_id not in bits:
-        return None
-    return (bits[report_id] + 7) // 8 + (1 if report_id else 0)
+        if kind == 1:  # global item
+            if tag in glob:
+                glob[tag] = value
+            elif tag == 10:  # push
+                stack.append(dict(glob))
+            elif tag == 11 and stack:  # pop
+                glob = stack.pop()
+        elif kind == 0 and tag == 11:  # Feature
+            bits[glob[8]] = bits.get(glob[8], 0) + glob[7] * glob[9]
+        i += 1 + length
+    return {report_id: (n + 7) // 8 + (report_id != 0) for report_id, n in bits.items()}
 
 
 def _nodes(sysfs=None):
@@ -90,7 +88,7 @@ def find_device(sysfs=None):
     a supported controller declares report 7 with another size."""
     refused = None
     for path, descriptor in _nodes(sysfs):
-        length = feature_report_len(descriptor, REPORT_ID)
+        length = feature_report_sizes(descriptor).get(REPORT_ID)
         if length == REPORT_LEN:
             return path
         if length is not None:

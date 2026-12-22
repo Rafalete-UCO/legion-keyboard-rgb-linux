@@ -7,7 +7,8 @@ from pathlib import Path
 from unittest import mock
 
 from legion_kbd_rgb import __main__ as cli
-from legion_kbd_rgb import probe
+from legion_kbd_rgb import controllers, probe
+from legion_kbd_rgb.controllers import Controller
 
 # The two report descriptors of the Legion 5 15AHP11's controller (048D:C615).
 INTERFACE_00 = bytes.fromhex(
@@ -85,6 +86,12 @@ hidraw1: 048D:C615, interface 01
         self.assertIn("In the supported table: no", report)
         self.assertIn("LampArray: yes", report)
         self.assertIn('KERNELS=="0003:048D:C999.*", ENV{ID_USB_INTERFACE_NUM}=="02", TAG+="uaccess"', report)
+
+    def test_a_controller_in_the_table_that_nobody_has_verified(self):
+        table = controllers.SUPPORTED_CONTROLLERS + (Controller(0x048D, 0xC999, False, "test"),)
+        with mock.patch.object(controllers, "SUPPORTED_CONTROLLERS", table):
+            report = probe.report(fake_sysfs(self, (0x048D, 0xC999, 1, INTERFACE_01)))
+        self.assertIn("In the supported table: yes, not verified", report)
 
     def test_no_ite_device(self):
         self.assertEqual(probe.report(fake_sysfs(self)), "ITE (048D) HID devices\n\nNone found.\n")
