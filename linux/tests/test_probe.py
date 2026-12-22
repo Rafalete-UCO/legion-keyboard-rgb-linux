@@ -77,15 +77,16 @@ hidraw1: 048D:C615, interface 01
     def test_the_udev_lines_of_the_supported_controller_are_the_ones_shipped(self):
         report = probe.report(fake_sysfs(self, (0x048D, 0xC615, 1, INTERFACE_01)))
         shipped = (Path(__file__).parents[1] / "70-legion-kbd-rgb.rules").read_text().splitlines()
-        for line in (l for l in shipped if l.startswith("ACTION")):
+        # A locally added controller has lines of its own.
+        for line in (l for l in shipped if l.startswith("ACTION") and "048D:C615" in l):
             self.assertIn(line, report)
 
     def test_an_unknown_controller(self):
-        report = probe.report(fake_sysfs(self, (0x048D, 0xC999, 2, INTERFACE_01)))
-        self.assertIn("hidraw0: 048D:C999, interface 02", report)
+        report = probe.report(fake_sysfs(self, (0x048D, 0xFFFE, 2, INTERFACE_01)))
+        self.assertIn("hidraw0: 048D:FFFE, interface 02", report)
         self.assertIn("In the supported table: no", report)
         self.assertIn("LampArray: yes", report)
-        self.assertIn('KERNELS=="0003:048D:C999.*", ENV{ID_USB_INTERFACE_NUM}=="02", TAG+="uaccess"', report)
+        self.assertIn('KERNELS=="0003:048D:FFFE.*", ENV{ID_USB_INTERFACE_NUM}=="02", TAG+="uaccess"', report)
 
     def test_a_controller_in_the_table_that_nobody_has_verified(self):
         table = controllers.SUPPORTED_CONTROLLERS + (Controller(0x048D, 0xC999, False, "test"),)
