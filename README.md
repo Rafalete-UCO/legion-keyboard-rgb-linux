@@ -43,6 +43,8 @@ Holding only works where the hotkey is the Hyprland global shortcut, and the pan
 | Enter, or click outside the panel | Keep the color, and the wallpaper saturation even if the color was picked by hand |
 | Esc | Cancel and restore the previous color, brightness and wallpaper saturation |
 
+<p align="center"><img src="docs/linux/wheel-saturation.png" alt="Color wheel with the primary swatch chosen and the wallpaper saturation slider at 50%" width="240"></p>
+
 
 ### Hold in Off
 
