@@ -1,7 +1,7 @@
 """The one table of commands, shared by the CLI and the daemon's socket. Pure: no Qt."""
 from dataclasses import dataclass
 
-from .model import ROLES, Mode, NoWallpaperScheme, clamp_cycle, hex_of, parse_hex
+from .model import Mode, NoWallpaperScheme, Role, clamp_cycle, hex_of, parse_hex, parse_role
 
 
 class CommandError(ValueError):
@@ -23,7 +23,7 @@ def _color(text):
 
 @dataclass(frozen=True)
 class FollowWallpaper:
-    role: str = None  # None: the last role chosen
+    role: Role = None  # None: the last role chosen
 
 
 def _solid(first, *rest):
@@ -32,9 +32,12 @@ def _solid(first, *rest):
         if rest:
             raise CommandError("too many arguments for solid")
         return _color(first)
-    if rest and rest[0] not in ROLES:
-        raise CommandError(f"unknown role {rest[0]!r}, expected one of {', '.join(ROLES)}")
-    return FollowWallpaper(rest[0] if rest else None)
+    if not rest:
+        return FollowWallpaper()
+    try:
+        return FollowWallpaper(parse_role(rest[0]))
+    except ValueError as e:
+        raise CommandError(str(e)) from None
 
 
 def _seconds(text):

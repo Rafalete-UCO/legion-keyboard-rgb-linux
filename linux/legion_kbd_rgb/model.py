@@ -11,7 +11,6 @@ DEFAULT_SOLID = (0x58, 0x05, 0xFF)  # firmware default of the Legion 5 15AHP11
 MIN_CYCLE, MAX_CYCLE, DEFAULT_CYCLE = 2, 20, 8  # Aurora: seconds per color cycle
 MIN_BRIGHTNESS, MAX_BRIGHTNESS, BRIGHTNESS_STEP = 10, 100, 10  # percent
 
-ROLES = ("primary", "secondary", "tertiary")  # roles of the wallpaper scheme, see GLOSSARY.md
 GREY_SATURATION = 0.05    # a role below this has no real hue: show white (ADR 0002)
 
 HOLD_THRESHOLD = 0.4      # shorter press = tap (next mode)
@@ -27,6 +26,21 @@ class Mode(enum.IntEnum):
 
 # The one name of each mode, read by the tray, its tooltip and the OSD.
 MODE_LABELS = {Mode.OFF: "Off", Mode.SOLID: "Solid", Mode.AURORA: "Aurora"}
+
+
+class Role(enum.StrEnum):
+    """A color of the wallpaper scheme, see GLOSSARY.md. Its value is its name in the CLI,
+    state.json and Caelestia's scheme.json."""
+    PRIMARY = "primary"
+    SECONDARY = "secondary"
+    TERTIARY = "tertiary"
+
+
+def parse_role(text):
+    try:
+        return Role(text)
+    except (ValueError, TypeError):
+        raise ValueError(f"unknown role {text!r}, expected one of {', '.join(Role)}") from None
 
 
 def hsv(hue, sat=1.0):
@@ -75,7 +89,7 @@ class Settings:
     cycle: int = DEFAULT_CYCLE
     brightness: int = MAX_BRIGHTNESS
     following: bool = False  # following the wallpaper: Solid takes its color from `role`
-    role: str = ROLES[0]
+    role: Role = Role.PRIMARY
 
 
 def mode_label(settings):

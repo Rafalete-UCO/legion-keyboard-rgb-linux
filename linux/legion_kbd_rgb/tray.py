@@ -6,7 +6,7 @@ from PySide6.QtDBus import QDBusConnection, QDBusServiceWatcher
 from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from .model import DEFAULT_SOLID, MODE_LABELS, ROLES, NoWallpaperScheme, followed_role, mode_label
+from .model import DEFAULT_SOLID, MODE_LABELS, NoWallpaperScheme, Role, followed_role, mode_label
 
 TRAY_SERVICE = "org.kde.StatusNotifierWatcher"
 NO_SCHEME_TIP = "No wallpaper scheme found (Caelestia's scheme.json)"
@@ -30,7 +30,7 @@ def build_menu(controller, follow):
         mode_actions[mode] = action
     wallpaper = menu.addMenu("Follow wallpaper")
     role_actions = {}
-    for role in ROLES:
+    for role in Role:
         action = QAction(role.capitalize(), wallpaper, checkable=True)
         action.triggered.connect(lambda _=False, r=role: follow(r))
         wallpaper.addAction(action)

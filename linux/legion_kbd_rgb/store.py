@@ -5,7 +5,7 @@ import os
 from dataclasses import replace
 from pathlib import Path
 
-from .model import MAX_BRIGHTNESS, ROLES, Mode, Settings, clamp_brightness, clamp_cycle, hex_of, parse_hex
+from .model import MAX_BRIGHTNESS, Mode, Role, Settings, clamp_brightness, clamp_cycle, hex_of, parse_hex, parse_role
 
 log = logging.getLogger(__name__)
 
@@ -25,10 +25,11 @@ class FileSettingsStore:
     def load(self):
         try:
             data = json.loads(self.path.read_text())
-            role = data.get("role", ROLES[0])
-            if role not in ROLES:
-                log.warning("Unknown role %r in %s; using %s", role, self.path, ROLES[0])
-                role = ROLES[0]
+            try:
+                role = parse_role(data.get("role", Role.PRIMARY))
+            except ValueError as e:
+                log.warning("%s in %s; using %s", e, self.path, Role.PRIMARY)
+                role = Role.PRIMARY
             return Settings(Mode(data["mode"]), parse_hex(data["solid"]), clamp_cycle(data["cycle"]),
                             clamp_brightness(data.get("brightness", MAX_BRIGHTNESS)),
                             bool(data.get("following", False)), role)
