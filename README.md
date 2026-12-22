@@ -46,6 +46,12 @@ Hold the hotkey for about 0.4 s in Solid mode and a color wheel opens. It stays 
 
 The speed steps from 20 s to 2 s per color cycle while you hold, then wraps back to the slowest. Release to keep it.
 
+The panel shows the "Hold" hints only while the global shortcut is registered (Hyprland). Everywhere else, and on Hyprland until the registration finishes, it shows just the "Press" hint:
+
+| Solid | Aurora |
+|:---:|:---:|
+| <img src="docs/linux/solid-no-hold.png" alt="Solid panel without the Hold hint" width="280"> | <img src="docs/linux/aurora-no-hold.png" alt="Aurora panel without the Hold hint" width="280"> |
+
 ### Brightness
 
 | In the panel | In the color wheel |

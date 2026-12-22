@@ -26,10 +26,11 @@ class PanelPainter:
     """Draws the panel for one state; shared by the live OSD and the render-osd preview."""
 
     def __init__(self, mode=Mode.OFF, solid=(0, 0, 0), cycle=DEFAULT_CYCLE, adjusting=False,
-                 brightness=MAX_BRIGHTNESS, phase=None):
+                 brightness=MAX_BRIGHTNESS, phase=None, hold_hints=True):
         self.mode, self.solid, self.cycle = mode, solid, cycle
         self.phase = phase or AuroraPhase()
         self.adjusting, self.brightness = adjusting, brightness
+        self.hold_hints = hold_hints  # only where holding the hotkey does something (Hyprland, once registered)
 
     def draw(self, p):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -54,7 +55,7 @@ class PanelPainter:
             self._speed_bar(p, bar)
         if self.adjusting:
             self._hint(p, bar.bottom() + 53, "Release", "to keep this speed")
-        else:
+        elif self.hold_hints:
             self._hint(p, bar.bottom() + 53, "Hold",
                        "to choose the color" if self.mode == Mode.SOLID else "to adjust the speed")
 
@@ -150,18 +151,24 @@ class Osd(QObject):
         self._panel = self._window.findChild(Panel, "panel")
         self._shown_at = self._last_input = 0.0
         self._hold = VISIBLE
+        self._hold_hints = False
         self._adjusting = False  # asked to show the speed/color adjustment: stay until released
         self._frame = QTimer(self, interval=16)
         self._frame.timeout.connect(self._animate)
 
+    def set_hold_hints(self, value):
+        """Takes effect the next time the panel is shown."""
+        self._hold_hints = value
+
     def show_mode(self, s):
         self._hold = AFTER_PICK if self._adjusting else VISIBLE
         self._adjusting = False
-        self._show(PanelPainter(s.mode, s.solid, s.cycle, brightness=s.brightness, phase=self._phase))
+        self._show(PanelPainter(s.mode, s.solid, s.cycle, brightness=s.brightness, phase=self._phase,
+                                hold_hints=self._hold_hints))
 
     def show_adjust(self, s):
         self._adjusting = True
-        self._show(PanelPainter(s.mode, s.solid, s.cycle, True, s.brightness, self._phase))
+        self._show(PanelPainter(s.mode, s.solid, s.cycle, True, s.brightness, self._phase, self._hold_hints))
 
     def hide(self):
         self._frame.stop()

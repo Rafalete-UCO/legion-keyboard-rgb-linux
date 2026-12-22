@@ -23,6 +23,8 @@ def render_previews(prefix):
         "solid": (osd, PanelPainter(Mode.SOLID, DEFAULT_SOLID).draw),
         "aurora": (osd, PanelPainter(Mode.AURORA, DEFAULT_SOLID).draw),
         "aurora-adjust": (osd, PanelPainter(Mode.AURORA, DEFAULT_SOLID, 5, adjusting=True).draw),
+        "solid-no-hold": (osd, PanelPainter(Mode.SOLID, DEFAULT_SOLID, hold_hints=False).draw),
+        "aurora-no-hold": (osd, PanelPainter(Mode.AURORA, DEFAULT_SOLID, hold_hints=False).draw),
         "wheel": (SIZE, lambda p: draw_wheel_panel(p, DEFAULT_SOLID)),
         "dimmed": (osd, PanelPainter(Mode.SOLID, orange, brightness=40).draw),
         "wheel-brightness": (SIZE, lambda p: draw_wheel_panel(p, orange, brightness=40)),
