@@ -95,5 +95,28 @@ class SchemeChangedTest(unittest.TestCase):
         self.assertEqual(self.store.saved.solid, (0, 255, 0))
 
 
+
+class StartTest(unittest.TestCase):
+    """The daemon starts after the wallpaper changed while it was not running."""
+
+    def start(self, following):
+        self.view = RecordingView()
+        self.store = MemorySettingsStore(Settings(Mode.SOLID, solid=(0, 0, 255), cycle=8, brightness=50,
+                                                  following=following, role="secondary"))
+        self.c = Controller(self.store, self.view, scheme=MemorySchemeSource(dict(PASTEL)))
+        self.c.start()
+
+    def test_while_following_the_current_wallpaper_color_is_shown_and_saved_without_the_osd(self):
+        self.start(following=True)
+        self.assertEqual(self.view.rendered[-1], (Mode.SOLID, (0, 255, 0), 50))
+        self.assertEqual(self.view.shown, [])
+        self.assertEqual(self.store.saved.solid, (0, 255, 0))
+
+    def test_without_following_the_saved_color_is_shown_without_the_osd(self):
+        self.start(following=False)
+        self.assertEqual(self.view.rendered, [(Mode.SOLID, (0, 0, 255), 50)])
+        self.assertEqual(self.view.shown, [])
+
+
 if __name__ == "__main__":
     unittest.main()

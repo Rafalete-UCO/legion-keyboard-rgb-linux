@@ -170,19 +170,32 @@ class Controller:
         With no scheme, the last good color stays and following goes on.
         Ignored while the color wheel is open, so its preview stays."""
         s = self.settings
-        if not s.following or self._before_wheel is not None:
+        if self._before_wheel is not None or not self._take_wallpaper_color():
             return
-        scheme = self._scheme_colors()
-        if scheme is None:
-            log.warning("No wallpaper scheme found; keeping the last color")
-            return
-        color = wallpaper_color(scheme[s.role])
-        if color == s.solid:  # the watcher also fires for other files and repeated rewrites
-            return
-        s.solid = color
         if s.mode == Mode.SOLID:
             self.view.render(s)
         self.store.save(s)
+
+    def start(self):
+        """Show the saved settings without the OSD. While following, take the wallpaper's
+        current color first: it may have changed while the daemon was not running."""
+        self._take_wallpaper_color()
+        self.apply(show=False)
+
+    def _take_wallpaper_color(self):
+        """While following, set solid to the followed role's color. Returns whether it changed."""
+        s = self.settings
+        if not s.following:
+            return False
+        scheme = self._scheme_colors()
+        if scheme is None:
+            log.warning("No wallpaper scheme found; keeping the last color")
+            return False
+        color = wallpaper_color(scheme[s.role])
+        if color == s.solid:  # the watcher also fires for other files and repeated rewrites
+            return False
+        s.solid = color
+        return True
 
     def scheme_available(self):
         return self._scheme_colors() is not None

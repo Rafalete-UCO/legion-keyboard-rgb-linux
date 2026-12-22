@@ -45,7 +45,7 @@ class Daemon(QObject):
         self.hotkey.start()
 
         self.worker.start()
-        controller.apply(show=False)
+        controller.start()
         log.info("Started %s (mode %s)", __version__, MODE_LABELS[controller.settings.mode])
 
     def _scheme_changed(self):
