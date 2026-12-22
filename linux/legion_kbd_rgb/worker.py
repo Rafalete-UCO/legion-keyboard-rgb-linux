@@ -5,7 +5,7 @@ import threading
 import time
 from dataclasses import replace
 
-from .frame import changes_look, target_color, transition_after, wait_after
+from .frame import changes_look, entry_hue, target_color, transition_after, wait_after
 from .phase import AuroraPhase
 from .lamp import Lamp
 from .model import Mode, Settings, dim
@@ -34,6 +34,7 @@ class LightingWorker:
         self._cond = threading.Condition()
         self._settings = Settings(Mode.OFF)
         self._dirty = True
+        self._shown = None  # color last drawn, before brightness
         self._transition_wanted = False
         self._claim = False
         self._stopping = False
@@ -48,6 +49,11 @@ class LightingWorker:
         with self._cond:
             # Fn+Space can give the keyboard back to the firmware; changing mode reclaims it.
             self._claim |= settings.mode != self._settings.mode
+            if settings.mode == Mode.AURORA and self._settings.mode != Mode.AURORA:
+                # Here, not in the lighting thread, so the OSD shown next already has the new phase.
+                hue = entry_hue(self._shown)
+                if hue is not None:
+                    self.phase.start_at(hue)
             if changes_look(self._settings, settings):
                 self._transition_wanted = transition  # the last change of look decides
             self._settings = replace(settings)
@@ -88,6 +94,8 @@ class LightingWorker:
             drawn = settings
             target = target_color(settings, self.phase.advance(settings.cycle))
             shown = transition.color(target, now) if transition is not None else target
+            with self._cond:
+                self._shown = shown
             try:
                 self._lamp.set_color(dim(shown, settings.brightness))
                 if failures:
