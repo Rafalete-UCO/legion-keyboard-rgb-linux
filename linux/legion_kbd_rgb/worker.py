@@ -2,12 +2,13 @@
 import logging
 import subprocess
 import threading
+import time
 from dataclasses import replace
 
-from .frame import color_for, wait_after
+from .frame import changes_look, target_color, transition_after, wait_after
 from .phase import AuroraPhase
 from .lamp import Lamp
-from .model import Mode, Settings
+from .model import Mode, Settings, dim
 
 log = logging.getLogger(__name__)
 
@@ -25,13 +26,15 @@ def system_is_stopping(run=subprocess.run):
 
 
 class LightingWorker:
-    def __init__(self, lamp=None, phase=None, shutting_down=system_is_stopping):
+    def __init__(self, lamp=None, phase=None, shutting_down=system_is_stopping, clock=time.monotonic):
         self._shutting_down = shutting_down
+        self._clock = clock
         self._lamp = lamp or Lamp()
         self.phase = phase or AuroraPhase()
         self._cond = threading.Condition()
         self._settings = Settings(Mode.OFF)
         self._dirty = True
+        self._transition_wanted = False
         self._claim = False
         self._stopping = False
         self._thread = threading.Thread(target=self._run, name="lighting", daemon=True)
@@ -39,10 +42,14 @@ class LightingWorker:
     def start(self):
         self._thread.start()
 
-    def apply(self, settings):
+    def apply(self, settings, transition=False):
+        """Show `settings`; with `transition`, a new color gets there gradually (see Transition in
+        GLOSSARY.md). A change that keeps the look, such as brightness, leaves a transition going."""
         with self._cond:
             # Fn+Space can give the keyboard back to the firmware; changing mode reclaims it.
             self._claim |= settings.mode != self._settings.mode
+            if changes_look(self._settings, settings):
+                self._transition_wanted = transition  # the last change of look decides
             self._settings = replace(settings)
             self._dirty = True
             self._cond.notify()
@@ -62,6 +69,7 @@ class LightingWorker:
 
     def _run(self):
         failures = 0
+        drawn, shown, transition = None, None, None  # settings and color (before brightness) last drawn
         while True:
             with self._cond:
                 if self._stopping:
@@ -69,11 +77,19 @@ class LightingWorker:
                 settings = self._settings
                 self._dirty = False
                 claim, self._claim = self._claim, False
+                wanted = self._transition_wanted
             if claim:
                 self._lamp.claim()
-            hue = self.phase.advance(settings.cycle)
+            now = self._clock()
+            if drawn is not None:
+                transition = transition_after(transition, drawn, settings, wanted, shown, now)
+            if transition is not None and transition.done(now):
+                transition = None
+            drawn = settings
+            target = target_color(settings, self.phase.advance(settings.cycle))
+            shown = transition.color(target, now) if transition is not None else target
             try:
-                self._lamp.set_color(color_for(settings, hue))
+                self._lamp.set_color(dim(shown, settings.brightness))
                 if failures:
                     log.info("Keyboard available again")
                 failures = 0
@@ -81,7 +97,7 @@ class LightingWorker:
                 if not failures:
                     log.warning("Keyboard not available (%s); retrying", e)
                 failures += 1
-            wait = wait_after(settings.mode, failures)
+            wait = wait_after(settings.mode, failures, transition is not None)
             with self._cond:
                 # While the device is missing, new requests must not defeat the backoff for long.
                 self._cond.wait_for(lambda: self._stopping or (self._dirty and not failures), wait)

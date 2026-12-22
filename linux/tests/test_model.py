@@ -9,7 +9,7 @@ class View:
         self.ticking = False
         self.opened = 0
 
-    def render(self, s): pass
+    def render(self, s, transition=False): pass
     def show_mode(self, s): pass
     def show_adjust(self, s): pass
     def show_brightness(self, s): pass

@@ -149,5 +149,71 @@ class WorkerTests(unittest.TestCase):
         self.assertTrue(wait_for_color(lamp, (5, 5, 5)))
 
 
+RED, BLUE, MAGENTA = (255, 0, 0), (0, 0, 255), (255, 0, 255)
+
+
+class TransitionTests(unittest.TestCase):
+    def setUp(self):
+        self.now = 10.0
+        self.lamp = FakeLamp()
+        self.w = LightingWorker(self.lamp, clock=lambda: self.now)
+        self.w.start()
+        self.addCleanup(self.w.stop)
+        self.w.apply(Settings(Mode.SOLID, solid=RED))
+        self.assertTrue(wait_for_color(self.lamp, RED))
+
+    def apply(self, settings, transition=False):
+        """Apply and wait until the worker has drawn frames with it."""
+        drawn = len(self.lamp.colors)
+        self.w.apply(settings, transition=transition)
+        for _ in range(300):
+            if len(self.lamp.colors) >= drawn + 2:
+                return
+            threading.Event().wait(0.01)
+        self.fail("no frames drawn")
+
+    def test_a_change_moves_gradually_to_the_new_color(self):
+        self.apply(Settings(Mode.SOLID, solid=BLUE), transition=True)
+        self.assertEqual(self.lamp.colors[-1], RED)
+        self.now = 10.5
+        self.assertTrue(wait_for_color(self.lamp, MAGENTA))
+        self.now = 11.0
+        self.assertTrue(wait_for_color(self.lamp, BLUE))
+
+    def test_without_a_transition_the_color_changes_at_once(self):
+        self.w.apply(Settings(Mode.SOLID, solid=BLUE))
+        self.assertTrue(wait_for_color(self.lamp, BLUE))
+
+    def test_brightness_applies_at_once_on_top_of_the_color_in_progress(self):
+        self.apply(Settings(Mode.SOLID, solid=BLUE), transition=True)
+        self.now = 10.5
+        self.assertTrue(wait_for_color(self.lamp, MAGENTA))
+        self.w.apply(Settings(Mode.SOLID, solid=BLUE, brightness=50))
+        self.assertTrue(wait_for_color(self.lamp, (128, 0, 128)))
+        self.now = 11.0
+        self.assertTrue(wait_for_color(self.lamp, (0, 0, 128)))
+
+    def test_a_change_during_one_starts_from_the_color_shown(self):
+        self.apply(Settings(Mode.SOLID, solid=BLUE), transition=True)
+        self.now = 10.5
+        self.assertTrue(wait_for_color(self.lamp, MAGENTA))
+        self.apply(Settings(Mode.SOLID, solid=RED), transition=True)
+        self.assertEqual(self.lamp.colors[-1], MAGENTA)
+        self.now = 11.0  # the first one would be over by now
+        self.apply(Settings(Mode.SOLID, solid=RED), transition=True)
+        self.assertNotEqual(self.lamp.colors[-1], RED)
+        self.now = 11.5
+        self.assertTrue(wait_for_color(self.lamp, RED))
+
+    def test_afterwards_solid_goes_back_to_its_slow_refresh(self):
+        self.apply(Settings(Mode.SOLID, solid=BLUE), transition=True)
+        self.now = 11.0
+        self.assertTrue(wait_for_color(self.lamp, BLUE))
+        threading.Event().wait(0.1)
+        drawn = len(self.lamp.colors)
+        threading.Event().wait(0.3)
+        self.assertEqual(len(self.lamp.colors), drawn)
+
+
 if __name__ == "__main__":
     unittest.main()
