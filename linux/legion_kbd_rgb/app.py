@@ -79,6 +79,7 @@ def run(socket_path):
     os.environ.setdefault("QT_QUICK_BACKEND", "software")
     app = QApplication(sys.argv[:1])
     app.setApplicationName("legion-kbd-rgb")
+    app.setDesktopFileName("legion-kbd-rgb")
     app.setQuitOnLastWindowClosed(False)
     keep = _quit_on_signals(app)  # noqa: F841 - keeps the sockets alive
     daemon = Daemon(socket_path)
