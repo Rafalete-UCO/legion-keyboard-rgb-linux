@@ -10,7 +10,7 @@ class Display:
 
     def render(self, s):
         self.lighting.apply(s)
-        self.tray.show_mode(s.mode)
+        self.tray.show(s)
 
     def show_mode(self, s):
         self.picker.close()

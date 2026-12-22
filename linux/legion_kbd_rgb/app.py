@@ -40,13 +40,18 @@ class Daemon(QObject):
         self.socket = ControlSocket(socket_path, controller,
                                     lambda: QTimer.singleShot(0, QApplication.quit), self)
         self._resume = ResumeWatcher(self.worker.reapply, self)
-        self._scheme_watch = SchemeWatcher(scheme_file, controller.scheme_changed, self)
+        self._scheme_watch = SchemeWatcher(scheme_file, self._scheme_changed, self)
         self.hotkey = ShortcutKeeper(controller.press, controller.release, self.osd.set_hold_hints, parent=self)
         self.hotkey.start()
 
         self.worker.start()
         controller.apply(show=False)
         log.info("Started %s (mode %s)", __version__, MODE_LABELS[controller.settings.mode])
+
+    def _scheme_changed(self):
+        """The scheme file may have changed, appeared or gone away."""
+        self.controller.scheme_changed()
+        self.tray.refresh_scheme()
 
 
 def _quit_on_signals(app):

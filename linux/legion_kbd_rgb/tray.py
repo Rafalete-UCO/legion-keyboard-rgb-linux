@@ -1,4 +1,4 @@
-"""Tray icon adapter: the menu, the mode check marks and the tooltip."""
+"""Tray icon adapter: the menu, the mode and role check marks and the tooltip."""
 from pathlib import Path
 
 from PySide6.QtCore import QObject
@@ -6,17 +6,19 @@ from PySide6.QtDBus import QDBusConnection, QDBusServiceWatcher
 from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from .model import DEFAULT_SOLID, MODE_LABELS
+from .model import DEFAULT_SOLID, MODE_LABELS, ROLES, NoWallpaperScheme, followed_role, mode_label
 
 TRAY_SERVICE = "org.kde.StatusNotifierWatcher"
+NO_SCHEME_TIP = "No wallpaper scheme found (Caelestia's scheme.json)"
 
 
-def tooltip(mode):
-    return f"LegionKbdRgb - {MODE_LABELS[mode]}"
+def tooltip(settings):
+    return f"LegionKbdRgb - {mode_label(settings)}"
 
 
-def build_menu(controller):
-    """The tray menu and its mode actions (by mode), wired to `controller`."""
+def build_menu(controller, follow):
+    """The tray menu, its mode actions (by mode), the Follow wallpaper submenu and its
+    role actions (by role). Mode actions are wired to `controller`, role actions to `follow(role)`."""
     menu = QMenu()
     menu.addAction("Next mode", controller.next)
     menu.addSeparator()
@@ -26,6 +28,14 @@ def build_menu(controller):
         action.triggered.connect(lambda _=False, m=mode: controller.apply(m))
         menu.addAction(action)
         mode_actions[mode] = action
+    wallpaper = menu.addMenu("Follow wallpaper")
+    role_actions = {}
+    for role in ROLES:
+        action = QAction(role.capitalize(), wallpaper, checkable=True)
+        action.triggered.connect(lambda _=False, r=role: follow(r))
+        wallpaper.addAction(action)
+        role_actions[role] = action
+    menu.setToolTipsVisible(True)  # for the disabled submenu's explanation
     menu.addSeparator()
     menu.addAction("Brighter", lambda: controller.step_brightness(1))
     menu.addAction("Dimmer", lambda: controller.step_brightness(-1))
@@ -33,14 +43,15 @@ def build_menu(controller):
     menu.addAction("Choose color...", controller.open_wheel)
     menu.addAction("Reset solid color to default", lambda: controller.set_solid(DEFAULT_SOLID))
     menu.addAction("Exit", QApplication.quit)
-    return menu, mode_actions
+    return menu, mode_actions, wallpaper, role_actions
 
 
 class Tray(QObject):
     def __init__(self, controller, parent=None):
         super().__init__(parent)
         self._controller = controller
-        self._menu, self._mode_actions = build_menu(controller)
+        self._menu, self._mode_actions, self._wallpaper, self._role_actions = build_menu(controller, self._follow)
+        self.refresh_scheme()
         self._icon = None
         # At login this can start before the desktop shell, and shells get restarted: (re)create
         # the icon whenever a tray host appears.
@@ -51,11 +62,27 @@ class Tray(QObject):
         if bus.interface().isServiceRegistered(TRAY_SERVICE).value():
             self._create()
 
-    def show_mode(self, mode):
+    def show(self, settings):
         for m, action in self._mode_actions.items():
-            action.setChecked(m == mode)
+            action.setChecked(m == settings.mode)
+        role = followed_role(settings)
+        for r, action in self._role_actions.items():
+            action.setChecked(r == role)
         if self._icon:
-            self._icon.setToolTip(tooltip(mode))
+            self._icon.setToolTip(tooltip(settings))
+
+    def refresh_scheme(self):
+        """Enable the Follow wallpaper submenu only while there is a wallpaper scheme."""
+        available = self._controller.scheme_available()
+        self._wallpaper.setEnabled(available)
+        self._wallpaper.menuAction().setToolTip("" if available else NO_SCHEME_TIP)
+
+    def _follow(self, role):
+        try:
+            self._controller.follow_wallpaper(role)
+        except NoWallpaperScheme:  # it went away since the last refresh
+            self.refresh_scheme()
+            self.show(self._controller.settings)  # undo the check mark Qt just toggled
 
     def _create(self):
         if self._icon:
@@ -63,7 +90,7 @@ class Tray(QObject):
             self._icon.deleteLater()
         self._icon = QSystemTrayIcon(QIcon(str(Path(__file__).with_name("icon.png"))), self)
         self._icon.setContextMenu(self._menu)
-        self._icon.setToolTip(tooltip(self._controller.settings.mode))
+        self._icon.setToolTip(tooltip(self._controller.settings))
         self._icon.activated.connect(self._on_activated)
         self._icon.show()
 
