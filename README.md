@@ -200,12 +200,12 @@ On Debian and Ubuntu the layer-shell QML module is a separate package, `qml6-mod
 
 ### Install
 
-From the `linux/` directory of the checkout:
+From the `linux/` directory of the checkout. These commands work in any POSIX shell, including `dash`:
 
 ```sh
 sudo install -d /usr/lib/legion-kbd-rgb/legion_kbd_rgb
 sudo install -m755 legion-kbd-rgb /usr/lib/legion-kbd-rgb/
-sudo install -m644 legion_kbd_rgb/*.{py,qml,png} /usr/lib/legion-kbd-rgb/legion_kbd_rgb/
+sudo install -m644 legion_kbd_rgb/*.py legion_kbd_rgb/*.qml legion_kbd_rgb/*.png /usr/lib/legion-kbd-rgb/legion_kbd_rgb/
 sudo ln -s /usr/lib/legion-kbd-rgb/legion-kbd-rgb /usr/bin/legion-kbd-rgb
 sudo install -Dm644 legion-kbd-rgb.service /usr/lib/systemd/user/legion-kbd-rgb.service
 sudo install -Dm644 legion-kbd-rgb.desktop /usr/share/applications/legion-kbd-rgb.desktop
