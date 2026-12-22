@@ -37,7 +37,8 @@ SYSFS = Path("/sys/class/hidraw")
 
 
 class Refused(OSError):
-    """A supported controller declares report 7 with another size: it is never sent."""
+    """A supported controller declares a report otherwise than the helper sends it: it is never
+    sent."""
 
 
 # HID 1.11 section 6.2.2: an item's type is bits 2-3 of its prefix, its tag bits 4-7.
@@ -141,10 +142,17 @@ def find_device(sysfs=None):
 
 
 def find_lamp_array(sysfs=None):
+    """The LampArray node, if its descriptor declares report 6 at the size of AUTONOMOUS_ON."""
+    refused = None
     for path, descriptor in _nodes(sysfs):
-        if descriptor.startswith(LAMP_ARRAY_PREFIX):
+        if not descriptor.startswith(LAMP_ARRAY_PREFIX):
+            continue
+        length = feature_report_sizes(descriptor).get(AUTONOMOUS_ON[0])
+        if length == len(AUTONOMOUS_ON):
             return path
-    raise FileNotFoundError("no supported keyboard LampArray interface")
+        refused = refused or Refused(f"{path} declares feature report {AUTONOMOUS_ON[0]} of "
+                                     f"{length or 'no'} bytes, not {len(AUTONOMOUS_ON)}: refusing to send it")
+    raise refused or FileNotFoundError("no supported keyboard LampArray interface")
 
 
 def report(mode):

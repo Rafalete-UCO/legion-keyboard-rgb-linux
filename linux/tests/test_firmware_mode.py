@@ -103,11 +103,11 @@ class DescriptorCheckTest(unittest.TestCase):
         self.assertTrue(out.startswith("error: "), out)
 
 
-def fake_keyboard(sysfs, lamp_array=True):
+def fake_keyboard(sysfs, lamp_array=INTERFACE_01):
     """The 15AHP11 controller as sysfs shows it: LampArray on interface 01, report 7 on 00."""
-    nodes = [("hidraw3", firmware_mode.COLLECTION)]
+    nodes = [("hidraw3", INTERFACE_00)]
     if lamp_array:
-        nodes.append(("hidraw4", lamp.LAMP_ARRAY_PREFIX + b"rest of the descriptor"))
+        nodes.append(("hidraw4", lamp_array))
     for name, desc in nodes:
         d = Path(sysfs, name, "device")
         d.mkdir(parents=True)
@@ -139,7 +139,7 @@ class ShutdownHandBackTest(unittest.TestCase):
         self.assertEqual(self.err, "")
 
     def test_failure_leaves_a_line_for_the_journal_too(self):
-        self.run_hand_back(lamp_array=False)
+        self.run_hand_back(lamp_array=None)
         self.assertEqual(self.out, "")
         self.assertIn("Could not return the keyboard to the firmware", self.err)
 
@@ -150,9 +150,18 @@ class ShutdownHandBackTest(unittest.TestCase):
                                   ("/dev/hidraw3", firmware_mode.report("firmware"))])
 
     def test_still_switches_the_profile_without_the_lamp_array_node(self):
-        status, writes = self.run_hand_back(lamp_array=False)
+        status, writes = self.run_hand_back(lamp_array=None)
         self.assertNotEqual(status, 0)
         self.assertEqual(writes, [("/dev/hidraw3", firmware_mode.report("firmware"))])
+
+
+    def test_skips_a_lamp_array_that_does_not_declare_report_6_of_2_bytes(self):
+        for descriptor in (lamp.LAMP_ARRAY_PREFIX + b"rest of the descriptor",
+                           INTERFACE_01.replace(bytes.fromhex("9501b102c0c0"), bytes.fromhex("9502b102c0c0"))):
+            status, writes = self.run_hand_back(lamp_array=descriptor)
+            self.assertNotEqual(status, 0)
+            self.assertEqual(writes, [("/dev/hidraw3", firmware_mode.report("firmware"))])
+            self.assertIn("report 6", self.err)
 
 
 if __name__ == "__main__":
