@@ -194,7 +194,7 @@ class Controller:
         """Remember the current look, preview the solid color and open the color wheel."""
         s = self.settings
         if self._before_wheel is None:  # already open: keep the look from before the first open
-            self._before_wheel = (s.mode, s.solid, s.brightness)
+            self._before_wheel = (s.mode, s.solid, s.brightness, s.following, s.role)
         self.preview_solid(s.solid)
         self.view.open_picker(s)
 
@@ -204,12 +204,12 @@ class Controller:
         self.set_solid(rgb)
 
     def cancel_wheel(self):
-        """Put back the mode, color and brightness the wheel was opened with; saves nothing,
+        """Put back the mode, color, brightness and wallpaper following the wheel was opened with; saves nothing,
         unless the wallpaper scheme changed meanwhile: then its new color is taken now."""
         if self._before_wheel is None:
             return
         s = self.settings
-        s.mode, s.solid, s.brightness = self._before_wheel
+        s.mode, s.solid, s.brightness, s.following, s.role = self._before_wheel
         self._before_wheel = None
         self.view.render(s)
         self.scheme_changed()  # ignored while the wheel was open

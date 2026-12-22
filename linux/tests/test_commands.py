@@ -181,6 +181,19 @@ class ManualColorStopsFollowingTest(unittest.TestCase):
         self.assertEqual(self.run_line("status"), "solid color=#00FF00 cycle=8s brightness=50% wallpaper=secondary")
         self.assertEqual(self.store.saves, saves)
 
+    def test_solid_hex_while_the_wheel_is_open_stops_following_and_a_cancel_keeps_it(self):
+        self.run_line("pick")
+        self.run_line("solid #ff8000")
+        self.c.cancel_wheel()
+        self.assertEqual(self.run_line("status"), "solid color=#FF8000 cycle=8s brightness=50%")
+        self.assertEqual(self.store.saved, self.s)
+
+    def test_following_another_role_while_the_wheel_is_open_survives_a_cancel(self):
+        self.run_line("pick")
+        self.run_line("solid wallpaper tertiary")
+        self.c.cancel_wheel()
+        self.assertEqual(self.run_line("status"), "solid color=#FF0000 cycle=8s brightness=50% wallpaper=tertiary")
+
     def test_accepting_a_wheel_color_stops_following_and_saves(self):
         self.run_line("pick")
         self.c.accept_wheel((255, 128, 0), 70)
