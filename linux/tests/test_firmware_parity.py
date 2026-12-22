@@ -1,12 +1,12 @@
 """firmware_mode.py is standalone (root, `python3 -I`), so it duplicates keyboard constants from
-lamp.py. These tests fail if the two copies drift apart."""
+lamp.py and the table in controllers.py. These tests fail if the copies drift apart."""
 import ast
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from legion_kbd_rgb import firmware_mode, lamp
+from legion_kbd_rgb import controllers, firmware_mode, lamp
 
 
 def fake_node(sysfs, name, hid_id, descriptor):
@@ -30,8 +30,17 @@ def lamp_autonomous_on():
 
 
 class FirmwareParityTest(unittest.TestCase):
-    def test_device_identity_matches(self):
-        self.assertEqual(firmware_mode.HID_ID, "HID_ID=" + hid_id(lamp.VENDOR, 0xC615))
+    def test_helper_supports_exactly_the_controllers_in_the_table(self):
+        self.assertEqual(sorted(firmware_mode.SUPPORTED_HID_IDS),
+                         sorted(hid_id(c.vendor, c.product) for c in controllers.SUPPORTED_CONTROLLERS))
+
+    def test_helper_follows_its_copy_of_the_table(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(firmware_mode, "SUPPORTED_HID_IDS", (hid_id(lamp.VENDOR, 0xBEEF),)):
+            sysfs = Path(tmp)
+            fake_node(sysfs, "hidraw0", hid_id(lamp.VENDOR, 0xC615), firmware_mode.COLLECTION)
+            fake_node(sysfs, "hidraw1", hid_id(lamp.VENDOR, 0xBEEF), firmware_mode.COLLECTION)
+            self.assertEqual(firmware_mode.find_device(sysfs), "/dev/hidraw1")
 
     def test_lamp_array_identity_and_control_report_match(self):
         self.assertEqual(firmware_mode.LAMP_ARRAY_PREFIX, lamp.LAMP_ARRAY_PREFIX)

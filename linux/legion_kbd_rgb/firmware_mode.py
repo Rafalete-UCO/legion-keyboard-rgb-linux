@@ -16,7 +16,11 @@ import os
 import sys
 from pathlib import Path
 
-HID_ID = "HID_ID=0003:0000048D:0000C615"
+# Copy of controllers.SUPPORTED_CONTROLLERS (this script cannot import it), as the HID_ID values
+# in uevent; tests/test_firmware_parity.py fails if they differ.
+SUPPORTED_HID_IDS = (
+    "0003:0000048D:0000C615",  # Legion 5 15AHP11 (83Q7)
+)
 # Usage page 0xFF89, usage 0x07, feature report 7 with 0x03BF data bytes.
 COLLECTION = bytes.fromhex("0689ff0907a10185070901150026ff00750896bf03b100c0")
 # Exactly what the descriptor declares. An over-long report (to the LampArray interface) has put
@@ -30,13 +34,14 @@ SYSFS = Path("/sys/class/hidraw")
 
 
 def _find(matches, what, sysfs=None):
+    hid_ids = {"HID_ID=" + i for i in SUPPORTED_HID_IDS}
     for node in sorted((sysfs or SYSFS).glob("hidraw*")):
         try:
             uevent = (node / "device/uevent").read_text()
             descriptor = (node / "device/report_descriptor").read_bytes()
         except OSError:
             continue
-        if HID_ID in uevent.splitlines() and matches(descriptor):
+        if hid_ids.intersection(uevent.splitlines()) and matches(descriptor):
             return f"/dev/{node.name}"
     raise FileNotFoundError(f"no supported keyboard {what}")
 
