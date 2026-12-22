@@ -83,7 +83,7 @@ class CommandsTest(unittest.TestCase):
 
     def test_names_come_from_table(self):
         self.assertEqual(set(commands.names()),
-                         {"next", "off", "solid", "pick", "aurora", "brightness", "status", "quit"})
+                         {"next", "off", "solid", "pick", "aurora", "brightness", "wallpaper", "status", "quit"})
 
 
 class RecordingView(View):

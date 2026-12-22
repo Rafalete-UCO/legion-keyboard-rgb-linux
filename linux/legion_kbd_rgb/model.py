@@ -10,8 +10,9 @@ log = logging.getLogger(__name__)
 DEFAULT_SOLID = (0x58, 0x05, 0xFF)  # firmware default of the Legion 5 15AHP11
 MIN_CYCLE, MAX_CYCLE, DEFAULT_CYCLE = 2, 20, 8  # Aurora: seconds per color cycle
 MIN_BRIGHTNESS, MAX_BRIGHTNESS, BRIGHTNESS_STEP = 10, 100, 10  # percent
+MIN_WALLPAPER_SATURATION, MAX_WALLPAPER_SATURATION = 0, 100  # percent
 
-GREY_SATURATION = 0.05    # a role below this has no real hue: show white (ADR 0002)
+GREY_SATURATION = 0.05    # a role below this has no real hue: show white (ADR 0003)
 
 HOLD_THRESHOLD = 0.4      # shorter press = tap (next mode)
 SPEED_STEP = 0.35         # while holding in Aurora, move one step this often
@@ -70,15 +71,20 @@ def clamp_brightness(percent):
     return max(MIN_BRIGHTNESS, min(MAX_BRIGHTNESS, int(percent)))
 
 
+def clamp_wallpaper_saturation(percent):
+    return max(MIN_WALLPAPER_SATURATION, min(MAX_WALLPAPER_SATURATION, int(percent)))
+
+
 def dim(rgb, brightness):
     """Scale a color; a channel that is on never drops to zero, so dark colors keep their hue."""
     return tuple(max(1, round(c * brightness / 100)) if c else 0 for c in rgb)
 
 
-def wallpaper_color(rgb):
-    """The keyboard color for a role of the wallpaper scheme: its hue at full saturation (ADR 0002)."""
+def wallpaper_color(rgb, saturation=MAX_WALLPAPER_SATURATION):
+    """The keyboard color for a role of the wallpaper scheme: its hue at the wallpaper
+    saturation, in percent; the role's own saturation is ignored (ADR 0003)."""
     hue, sat = hue_sat_of(rgb)
-    return (255, 255, 255) if sat < GREY_SATURATION else hsv(hue)
+    return (255, 255, 255) if sat < GREY_SATURATION else hsv(hue, saturation / 100)
 
 
 def clamp_cycle(seconds):
@@ -93,6 +99,7 @@ class Settings:
     brightness: int = MAX_BRIGHTNESS
     following: bool = False  # following the wallpaper: Solid takes its color from `role`
     role: Role = Role.PRIMARY
+    wallpaper_saturation: int = MAX_WALLPAPER_SATURATION  # percent, see GLOSSARY.md
 
 
 def mode_label(settings):
@@ -159,6 +166,15 @@ class Controller:
         self.view.show_brightness(self.settings)
         self.store.save(self.settings)
 
+    def set_wallpaper_saturation(self, percent):
+        """While Solid follows the wallpaper, move to the role at the new saturation without the OSD.
+        Otherwise only save it, for the next time Solid follows the wallpaper."""
+        s = self.settings
+        s.wallpaper_saturation = clamp_wallpaper_saturation(percent)
+        if self._before_wheel is None and self._take_wallpaper_color() and s.mode == Mode.SOLID:
+            self.view.render(s, transition=True)
+        self.store.save(s)
+
     def step_brightness(self, direction):
         self.set_brightness(self.settings.brightness + direction * BRIGHTNESS_STEP)
 
@@ -221,7 +237,7 @@ class Controller:
     def _wallpaper_color(self, role):
         """The keyboard color for `role` of the current wallpaper scheme, or None without one."""
         scheme = self._scheme_colors()
-        return wallpaper_color(scheme[role]) if scheme is not None else None
+        return wallpaper_color(scheme[role], self.settings.wallpaper_saturation) if scheme is not None else None
 
     def _scheme_colors(self):
         return self.scheme_source.colors() if self.scheme_source is not None else None
@@ -237,7 +253,8 @@ class Controller:
     def _swatches(self):
         """{role: keyboard color} of the current wallpaper scheme for the wheel, or None without one."""
         scheme = self._scheme_colors()
-        return {role: wallpaper_color(scheme[role]) for role in Role} if scheme is not None else None
+        saturation = self.settings.wallpaper_saturation
+        return {role: wallpaper_color(scheme[role], saturation) for role in Role} if scheme is not None else None
 
     def accept_wheel(self, rgb, brightness, role=None):
         """Keep the wheel's color by hand, or follow `role` when a wallpaper swatch was chosen.
