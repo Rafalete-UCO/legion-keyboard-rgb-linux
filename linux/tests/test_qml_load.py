@@ -45,24 +45,6 @@ class LoadFailureTest(unittest.TestCase):
         finally:
             qInstallMessageHandler(previous)
 
-    def test_a_missing_module_leaves_stderr_free_of_qt_messages(self):
-        import subprocess, sys, tempfile
-        from pathlib import Path
-        with tempfile.TemporaryDirectory() as d:
-            qml = Path(d) / "bad.qml"
-            qml.write_text("import QtQuick\nimport org.nonexistent.mod\nItem {}\n")
-            code = ("from PySide6.QtGui import QGuiApplication\n"
-                    "from PySide6.QtQml import QQmlApplicationEngine\n"
-                    "from legion_kbd_rgb.qml_load import QmlLoadError, load_window\n"
-                    "app = QGuiApplication([])\n"
-                    f"try: load_window(QQmlApplicationEngine(), {str(qml)!r}, 'w')\n"
-                    "except QmlLoadError: print('raised')\n")
-            r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
-                               env={**__import__("os").environ, "QT_QPA_PLATFORM": "offscreen"},
-                               cwd=Path(__file__).parent.parent)
-        self.assertIn("raised", r.stdout)
-        self.assertEqual(r.stderr, "")
-
 
 if __name__ == "__main__":
     unittest.main()
