@@ -14,6 +14,9 @@ usage: legion-kbd-rgb COMMAND
   next              switch to the next mode
   off               backlight off
   solid [#RRGGBB]   solid color, optionally setting it
+  solid wallpaper [primary|secondary|tertiary]
+                    solid color from a role of Caelestia's wallpaper scheme
+                    (default: the last role chosen, at first primary)
   pick              open the color wheel
   aurora [SECONDS]  color cycle, optionally setting its length (2-20)
   brightness [N]    print the brightness, or set it: 60, +10 or -10 (10-100 %)
