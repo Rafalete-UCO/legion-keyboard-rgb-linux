@@ -41,6 +41,21 @@ class LampTest(unittest.TestCase):
         self.assertEqual(len(calls), 3)
         self.assertEqual(self.modes, ["app", "app"])  # a re-enumerated device is claimed again
 
+    def test_hand_back_from_a_fresh_process_opens_the_device_itself(self):
+        sent = []
+        with mock.patch.object(lamp, "_set_feature", lambda fd, d: sent.append(d)), \
+             mock.patch.object(lamp, "_get_feature", lambda *a: bytes(23)), \
+             mock.patch.object(lamp, "find_lamp_array", lambda: "/dev/null"):
+            lamp.Lamp().hand_back()
+        self.assertEqual(sent, [b"\6\1"])
+        self.assertEqual(self.modes, ["firmware"])
+
+    def test_hand_back_still_asks_the_helper_when_the_lamp_array_is_unreachable(self):
+        with mock.patch.object(lamp, "find_lamp_array", lambda: None):
+            with self.assertRaises(OSError):
+                lamp.Lamp().hand_back()
+        self.assertEqual(self.modes, ["firmware"])
+
 
 if __name__ == "__main__":
     unittest.main()

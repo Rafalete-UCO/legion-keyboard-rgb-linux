@@ -1,30 +1,31 @@
-"""Hand the keyboard back when Qt dies with the session instead of returning from the event loop.
+"""Hand the keyboard back after the daemon died without doing it itself (`legion-kbd-rgb hand-back`).
 
-When the compositor goes away (logout, shutdown, crash), Qt's Wayland plugin calls exit(-1) from
-inside the event loop, so `run()` never gets to stop the worker and systemd sees exit code 255.
-A C-level atexit hook still runs in that case: it returns the keyboard and exits with 0."""
-import ctypes
+When the compositor goes away (logout, shutdown, crash), Qt's Wayland plugin ends the process with
+_exit(-1): no Python code, atexit hook or finally block runs, and the keyboard keeps the last color.
+So systemd runs this from outside, as the user unit's ExecStopPost, and tells it how the daemon
+ended through $SERVICE_RESULT, $EXIT_CODE and $EXIT_STATUS."""
 import logging
-import os
 
 log = logging.getLogger(__name__)
 
-_ATEXIT = ctypes.CFUNCTYPE(None, ctypes.c_void_p)
-_hook = None  # keeps the ctypes callback alive
+WAYLAND_LOSS = "255"  # Qt's exit(-1)
 
 
-def give_back_and_exit(worker, exit_process=os._exit):
-    log.warning("Wayland session ended; returning the keyboard to the firmware")
-    worker.stop()
-    logging.shutdown()
-    exit_process(0)
+def _reason(env):
+    if env.get("EXIT_CODE") == "exited" and env.get("EXIT_STATUS") == WAYLAND_LOSS:
+        return "the Wayland session went away"
+    if "EXIT_CODE" not in env:
+        return "it was asked to"
+    return f"the daemon ended without doing it ({env.get('SERVICE_RESULT')}: {env['EXIT_CODE']} {env.get('EXIT_STATUS')})"
 
 
-def install(worker):
-    """Call before the event loop starts. The hook cannot be unregistered, so a normal shutdown must
-    leave through `os._exit` rather than let Python finalize and then run the hook."""
-    global _hook
-    _hook = _ATEXIT(lambda _arg: give_back_and_exit(worker))
-    # glibc has no exported atexit(); this is what it expands to.
-    ctypes.CDLL(None).__cxa_atexit(_hook, None, None)
-
+def after_stop(env, lamp):
+    if env.get("EXIT_CODE") == "exited" and env.get("EXIT_STATUS") == "0":
+        return  # a clean stop: the daemon has already handed the keyboard back
+    reason = _reason(env)
+    try:
+        lamp.hand_back()
+    except OSError as e:
+        log.warning("Could not return the keyboard to the firmware after %s: %s", reason, e)
+        return
+    log.warning("Returned the keyboard to the firmware because %s", reason)
