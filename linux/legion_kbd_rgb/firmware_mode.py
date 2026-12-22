@@ -199,10 +199,9 @@ def main(argv=None):
     try:
         send(mode)
         print("ok", flush=True)
-    except Refused as e:
-        print(e, file=sys.stderr, flush=True)  # the journal: the daemon only says the switch failed
-        print(f"error: {e}", flush=True)
     except OSError as e:
+        if isinstance(e, Refused):  # the journal: the daemon only says the switch failed
+            print(e, file=sys.stderr, flush=True)
         print(f"error: {e}", flush=True)
     return 0
 
