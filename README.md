@@ -71,6 +71,13 @@ Brightness goes from 10 % to 100 % and applies to both Solid and Aurora. Change 
 
 Left-click selects the next mode. (With the AppIndicator extension on GNOME, a left-click opens the menu instead: that is how the extension works.) The menu selects a mode, changes the brightness, opens the color wheel or restores the default color. Its look depends on your desktop.
 
+On GNOME the tray needs the AppIndicator extension. On Fedora it is the package `gnome-shell-extension-appindicator`. Enable it, then log out and in if it does not appear:
+
+```sh
+sudo dnf install gnome-shell-extension-appindicator
+gnome-extensions enable appindicatorsupport@rgcjonas.gmail.com
+```
+
 The mode, color, speed and brightness are saved on every change and restored at login.
 
 ## Compatibility
@@ -89,7 +96,7 @@ Only Wayland sessions are supported. The service does not start under X11.
 |---|:---:|:---:|:---:|---|:---:|
 | Hyprland (0.57, Arch) | ✅ Layer | ✅ Layer | ✅ | ✅ Built in: Ctrl+Alt+B | ✅ |
 | KDE Plasma (6.8 on Arch, 6.3 on Debian 13) | ✅ Layer | ✅ Layer | ✅ | [Bind a shortcut](#other-desktops-bind-a-shortcut-to-next) | ❌ Use the tray or `legion-kbd-rgb pick` |
-| GNOME (Fedora 45, Ubuntu 26.04) | ❌ Never shown, because without layer-shell it would steal the keyboard focus | ✅ Normal window with focus | Needs the AppIndicator extension; left-click opens the menu | [Bind a shortcut](#other-desktops-bind-a-shortcut-to-next) | ❌ Use the tray or `legion-kbd-rgb pick` |
+| GNOME (Fedora 45, Ubuntu 26.04) | ❌ Never shown, because without layer-shell it would steal the keyboard focus | ✅ Normal window with focus | Needs the [AppIndicator extension](#tray-icon); left-click opens the menu | [Bind a shortcut](#other-desktops-bind-a-shortcut-to-next) | ❌ Use the tray or `legion-kbd-rgb pick` |
 | COSMIC (Fedora 45) | ✅ Layer | ✅ Layer | ✅ | [Bind a shortcut](#other-desktops-bind-a-shortcut-to-next) | ❌ Use the tray or `legion-kbd-rgb pick` |
 | Sway, X11 | Not supported | | | | |
 
