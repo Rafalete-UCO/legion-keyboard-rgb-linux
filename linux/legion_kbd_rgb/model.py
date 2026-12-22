@@ -178,7 +178,10 @@ class Controller:
             self.preview_solid(swatches[role])
 
     def set_brightness(self, percent):
+        """Show and save the brightness; while the color wheel is open its slider moves to it."""
         self.preview_brightness(percent)
+        if self._before_wheel is not None:  # Esc must keep it too
+            self._before_wheel.brightness = self.settings.brightness
         self.view.show_brightness(self.settings)
         self.store.save(self.settings)
 

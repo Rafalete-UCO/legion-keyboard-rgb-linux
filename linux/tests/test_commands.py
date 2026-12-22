@@ -49,6 +49,13 @@ class CommandsTest(unittest.TestCase):
         self.c.cancel_wheel()
         self.assertEqual(self.s.mode, Mode.AURORA)
 
+    def test_esc_keeps_the_brightness_the_command_set_while_the_wheel_was_open(self):
+        self.run_line("pick")
+        self.run_line("brightness 80")
+        self.c.cancel_wheel()
+        self.assertEqual(self.run_line("brightness"), "80%")
+        self.assertEqual(self.c.store.saved.brightness, 80)
+
     def test_quit_calls_hook(self):
         self.run_line("quit")
         self.assertEqual(self.quit, 1)
