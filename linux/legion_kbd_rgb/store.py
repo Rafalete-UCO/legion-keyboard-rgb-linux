@@ -5,7 +5,8 @@ import os
 from dataclasses import replace
 from pathlib import Path
 
-from .model import MAX_BRIGHTNESS, Mode, Role, Settings, clamp_brightness, clamp_cycle, hex_of, parse_hex, parse_role
+from .model import (MAX_BRIGHTNESS, MAX_WALLPAPER_SATURATION, Mode, Role, Settings, clamp_brightness, clamp_cycle,
+                    clamp_wallpaper_saturation, hex_of, parse_hex, parse_role)
 
 log = logging.getLogger(__name__)
 
@@ -17,7 +18,7 @@ def default_state_file():
 
 class FileSettingsStore:
     """JSON file, written atomically. Unreadable or corrupt files give the defaults;
-    an unknown role alone becomes the first role."""
+    an unknown role alone becomes the first role, an invalid wallpaper saturation alone 100."""
 
     def __init__(self, path):
         self.path = path
@@ -30,9 +31,14 @@ class FileSettingsStore:
             except ValueError as e:
                 log.warning("%s in %s; using %s", e, self.path, Role.PRIMARY)
                 role = Role.PRIMARY
+            try:
+                saturation = clamp_wallpaper_saturation(data.get("wallpaper_saturation", MAX_WALLPAPER_SATURATION))
+            except (ValueError, TypeError):
+                log.warning("Bad wallpaper saturation in %s; using %d", self.path, MAX_WALLPAPER_SATURATION)
+                saturation = MAX_WALLPAPER_SATURATION
             return Settings(Mode(data["mode"]), parse_hex(data["solid"]), clamp_cycle(data["cycle"]),
                             clamp_brightness(data.get("brightness", MAX_BRIGHTNESS)),
-                            bool(data.get("following", False)), role)
+                            bool(data.get("following", False)), role, saturation)
         except FileNotFoundError:
             return Settings()
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
@@ -41,7 +47,8 @@ class FileSettingsStore:
 
     def save(self, settings):
         data = {"mode": int(settings.mode), "solid": hex_of(settings.solid), "cycle": settings.cycle,
-                "brightness": settings.brightness, "following": settings.following, "role": settings.role}
+                "brightness": settings.brightness, "following": settings.following, "role": settings.role,
+                "wallpaper_saturation": settings.wallpaper_saturation}
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".tmp")
