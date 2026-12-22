@@ -121,6 +121,14 @@ sudo systemctl enable --now legion-kbd-rgb-firmware.socket
 systemctl --user enable --now legion-kbd-rgb
 ```
 
+The user service starts with `graphical-session.target`. Plasma, GNOME and COSMIC start that target, and so does Hyprland when it is launched through uwsm. A Hyprland started directly (`Hyprland` from a TTY, or a display manager entry without uwsm) never starts it, so start the service from your Hyprland configuration instead:
+
+```ini
+exec-once = systemctl --user import-environment WAYLAND_DISPLAY && systemctl --user start legion-kbd-rgb
+```
+
+In a Lua configuration, run the same command once at startup.
+
 ### 3. Bind the hotkeys in Hyprland
 
 Lua configuration:
@@ -175,7 +183,7 @@ sudo systemctl disable --now legion-kbd-rgb-firmware.socket
 sudo pacman -R legion-kbd-rgb
 ```
 
-Stopping the service hands the keyboard back to its firmware. Remove the hotkeys from your Hyprland configuration too.
+Stopping the service, logging out or shutting down hands the keyboard back to its firmware (see [How it works](#how-it-works)). Remove the hotkeys from your Hyprland configuration too.
 
 ## Installation outside Arch
 
@@ -219,6 +227,8 @@ legion-kbd-rgb aurora [SECONDS]  color cycle, optionally setting its length (2-2
 legion-kbd-rgb brightness [N]    print the brightness, or set it: 60, +10 or -10
 legion-kbd-rgb status            print the current mode
 legion-kbd-rgb quit              stop the daemon
+legion-kbd-rgb hand-back         return the keyboard to the firmware if the daemon died without doing it
+                                 (systemd runs it after the daemon stops)
 ```
 
 Quote colors in the shell: `legion-kbd-rgb solid '#FF8800'`.
@@ -252,7 +262,8 @@ flowchart LR
 - **Colors** go to a standard HID LampArray collection (usage page `0x59`) through `hidraw`: report 6 turns autonomous mode off and report 5 sets the color. Aurora sends about 30 updates per second. Static modes are re-applied every 5 seconds. Brightness is applied by scaling the color, because this controller has a single intensity level.
 - **The firmware switch.** The 15AHP11 firmware accepts those reports without error but keeps showing its own profile until it receives Lenovo Spectrum operation `0xAA`: `07 AA C0 03 00`, in a report of exactly 960 bytes. Value `01` gives control back. This was [first reported for the Legion Pro 7 16IAX10H](https://github.com/LenovoLegionToolkit-Team/LenovoLegionToolkit/issues/555). The daemon sends it at startup, after resume, on reconnection and on mode changes.
 - **Permissions.** That switch goes to an interface that is also a keyboard, so it stays closed to normal users. A socket-activated root helper can send only those two fixed reports, and only to `048D:C615`. Any local program can ask it to switch between the two modes, and nothing else. The udev rule opens just the lighting interface, to the user at the seat.
-- **The hotkey** uses Hyprland's global shortcuts protocol, because plain `release` binds do not fire when Ctrl or Alt is let go before B. If Hyprland is slow to answer at login, the daemon retries registering it with growing waits, and registers it again if the connection is lost.
+- **The hotkey** uses Hyprland's global shortcuts protocol, because plain `release` binds do not fire when Ctrl or Alt is let go before B. If Hyprland is slow to answer at login, the daemon retries registering it with growing waits (up to every 30 s), without blocking the panel, and registers it again if the connection is lost. Each outage leaves a single warning in the journal.
+- **Handing the keyboard back.** On a normal stop the daemon gives the keyboard back to the firmware itself. When the compositor goes away first (logout, shutdown, a crash), Qt ends the daemon at once with exit status 255 and no cleanup. systemd counts that as a clean end, not a failure to restart, and runs `legion-kbd-rgb hand-back` after the daemon has stopped: it returns the keyboard to the firmware and logs "Returned the keyboard to the firmware because the Wayland session went away". The firmware helper stays available during shutdown for this.
 
 > [!WARNING]
 > **Do not experiment with report sizes.** During development, a LampArray report padded beyond its declared length put the controller into *ITE Upgrade Mode* (`048d:89db`), with no lighting control. A full power-off brought it back: charger unplugged, power button held for 30 seconds. The released code only sends reports of the declared size.
@@ -279,6 +290,7 @@ python -m unittest discover -s tests -t .     # tests, no hardware needed
 
 | Path in `linux/legion_kbd_rgb/` | Purpose |
 |---|---|
+| `__main__.py` | Command line: sends commands to the daemon's socket, or starts the daemon |
 | `app.py` | Composition root: builds the pieces and wires them together |
 | `model.py` | Modes, settings, tap/hold `Controller` (no Qt, no I/O) |
 | `commands.py` | The one table of commands, shared by the CLI and the socket |
@@ -286,14 +298,18 @@ python -m unittest discover -s tests -t .     # tests, no hardware needed
 | `store.py` | Where settings are saved |
 | `frame.py`, `phase.py` | Pure lighting math; the shared Aurora hue |
 | `worker.py`, `lamp.py` | Lighting thread and LampArray output |
+| `session_end.py` | `hand-back`: run by systemd after the daemon stops, returns the keyboard if the daemon could not |
 | `firmware_mode.py` | Privileged firmware helper |
 | `osd.py`, `osd.qml` | On-screen panel |
+| `layershell.py` | Asks the compositor whether it offers layer-shell; without it the panel is never shown |
+| `qml_load.py` | Loads a QML window, with one actionable error when a QML module is missing |
 | `picker.py`, `picker.qml` | Color wheel and code entry |
 | `draw.py` | Drawing helpers shared by the panel and the wheel |
 | `display.py` | The Controller's view: delegates to the panel, wheel, tray and keyboard |
 | `tray.py` | Tray icon and menu |
 | `suspend.py` | Re-applies the colors after resume |
-| `hyprland.py` | Global shortcuts client |
+| `hyprland.py` | Global shortcuts client, and the policy that keeps it registered: retries with growing waits off the GUI thread, one warning per outage |
+| `wire.py` | The few pieces of the Wayland wire protocol that `hyprland.py` and `layershell.py` share |
 
 `linux/dev/render_previews.py` draws the images; it is not installed by the package.
 

@@ -6,15 +6,17 @@ import tempfile
 import threading
 import time
 
-from legion_kbd_rgb.hyprland import MANAGER, _string, _uint
+from legion_kbd_rgb.hyprland import MANAGER
+from legion_kbd_rgb.wire import DISPLAY, Framer, message, read_uint, string, uint
 
 
 class FakeCompositor:
-    """`delays`: seconds to stall each successive connection before answering (missing entries mean 0).
+    """`interfaces`: the globals it advertises (without MANAGER, registering the shortcut is impossible).
+    `delays`: seconds to stall each successive connection before answering (missing entries mean 0).
     `drop_after_register`: close each connection once the shortcut is registered, for that many connections."""
 
-    def __init__(self, offer_protocol=True, delays=(), drop_after_register=0):
-        self.offer_protocol, self.delays, self.drop_after_register = offer_protocol, list(delays), drop_after_register
+    def __init__(self, interfaces=(MANAGER,), delays=(), drop_after_register=0):
+        self.interfaces, self.delays, self.drop_after_register = list(interfaces), list(delays), drop_after_register
         self.registrations = 0
         self.connections = 0
         self._dir = tempfile.TemporaryDirectory()
@@ -28,7 +30,9 @@ class FakeCompositor:
 
     def close(self):
         self._server.close()
-        for c in self._clients:
+        with self._lock:
+            clients = list(self._clients)
+        for c in clients:
             c.close()
         self._dir.cleanup()
 
@@ -41,7 +45,7 @@ class FakeCompositor:
     def _event(self, opcode):
         with self._lock:
             client = self._clients[-1]
-            client.sendall(_uint(self._shortcut_obj[client], 20 << 16 | opcode) + struct.pack("=QI", 0, 0))
+            client.sendall(message(self._shortcut_obj[client], opcode, struct.pack("=QI", 0, 0)))
 
     def _accept(self):
         while True:
@@ -58,39 +62,33 @@ class FakeCompositor:
 
     def _serve(self, client, delay, index):
         time.sleep(delay)
-        buffer = b""
+        framer, registry = Framer(), None
         try:
             while True:
                 data = client.recv(65536)
                 if not data:
                     return
-                buffer += data
-                while len(buffer) >= 8:
-                    obj, word = struct.unpack("=II", buffer[:8])
-                    size = word >> 16
-                    if len(buffer) < size:
-                        break
-                    body, buffer = buffer[8:size], buffer[size:]
-                    if self._handle(client, obj, word & 0xFFFF, body, index):
+                for obj, opcode, body in framer.feed(data):
+                    if obj == DISPLAY and opcode == 1:  # get_registry(new id)
+                        registry = read_uint(body)
+                    elif obj == DISPLAY and opcode == 0:  # sync(callback)
+                        self._answer_sync(client, registry, read_uint(body))
+                    elif obj == registry:  # bind: global, interface, version, new id
+                        pass
+                    elif opcode == 0 and len(body) > 4 and self._registered(client, read_uint(body), index):
                         client.close()
                         return
         except OSError:
             pass
 
-    def _handle(self, client, obj, opcode, body, index):
-        if obj == 1 and opcode == 1:  # get_registry
-            self._registry = struct.unpack("=I", body)[0]
-        elif obj == 1 and opcode == 0:  # sync
-            callback, = struct.unpack("=I", body)
-            if self.offer_protocol:
-                name = _string(MANAGER)
-                msg = _uint(1) + name + _uint(1)
-                client.sendall(_uint(self._registry, (8 + len(msg)) << 16 | 0) + msg)
-            client.sendall(_uint(callback, 12 << 16 | 0) + _uint(0))
-        elif obj == self._registry and opcode == 0:  # bind: global, interface, version, new id
-            pass
-        elif opcode == 0 and len(body) > 4:  # manager.register_shortcut(new id, ...)
-            self._shortcut_obj[client] = struct.unpack("=I", body[:4])[0]
+    def _answer_sync(self, client, registry, callback):
+        for name, interface in enumerate(self.interfaces, 1):
+            client.sendall(message(registry, 0, uint(name) + string(interface) + uint(1)))  # wl_registry.global
+        client.sendall(message(callback, 0, uint(0)))  # wl_callback.done
+
+    def _registered(self, client, shortcut_obj, index):
+        """manager.register_shortcut(new id, ...); True if this connection should now be dropped."""
+        with self._lock:
+            self._shortcut_obj[client] = shortcut_obj
             self.registrations += 1
-            return index < self.drop_after_register
-        return False
+        return index < self.drop_after_register

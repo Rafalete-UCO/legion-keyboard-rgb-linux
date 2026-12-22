@@ -132,6 +132,24 @@ class Lamp:
             if not self._claim_failed:
                 set_firmware_mode("firmware")
 
+    def hand_back(self):
+        """Give the keyboard to the firmware from a process that never drew on it. Both steps are
+        tried, so the firmware profile comes back even if the LampArray node is out of reach."""
+        errors = []
+        try:
+            self._open()
+            _set_feature(self._fd, bytes([6, 1]))
+        except OSError as e:
+            errors.append(e)
+        finally:
+            self.close()
+        try:
+            set_firmware_mode("firmware")
+        except OSError as e:
+            errors.append(e)
+        if errors:
+            raise OSError("; ".join(map(str, errors)))
+
     def close(self):
         if self._fd is not None:
             os.close(self._fd)

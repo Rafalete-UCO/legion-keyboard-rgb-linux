@@ -17,6 +17,8 @@ usage: legion-kbd-rgb COMMAND
   brightness [N]    print the brightness, or set it: 60, +10 or -10 (10-100 %)
   status            print the current mode
   quit              stop the daemon
+  hand-back         return the keyboard to the firmware if the daemon died
+                    without doing it (run by systemd after the daemon stops)
 """
 
 
@@ -53,6 +55,13 @@ def main():
         logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
         from .app import run
         return run(socket_path())
+    if args == ["hand-back"]:
+        import logging
+        logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
+        from . import session_end
+        from .lamp import Lamp
+        session_end.after_stop(os.environ, Lamp())
+        return 0
     if len(args) == 2 and args[0] == "render-osd":
         try:
             from dev.render_previews import render_previews

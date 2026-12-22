@@ -1,4 +1,6 @@
 import logging
+import os
+import tempfile
 import time
 import unittest
 
@@ -19,13 +21,14 @@ def wait_for(condition, timeout=3):
 
 
 class ShortcutKeeperTest(unittest.TestCase):
-    def start(self, **compositor):
-        self.compositor = FakeCompositor(**compositor)
-        self.addCleanup(self.compositor.close)
+    def start(self, timeout=0.2, path=None, **compositor):
+        if path is None:
+            self.compositor = FakeCompositor(**compositor)
+            self.addCleanup(self.compositor.close)
+            path = self.compositor.path
         self.events, self.changes = [], []
         self.keeper = ShortcutKeeper(lambda: self.events.append("press"), lambda: self.events.append("release"),
-                                     self.changes.append, path=self.compositor.path, timeout=0.2,
-                                     backoff=(0.01, 0.02))
+                                     self.changes.append, path=path, timeout=timeout, backoff=(0.01, 0.02))
         self.addCleanup(self.keeper.stop)
         self.keeper.start()
 
@@ -50,10 +53,26 @@ class ShortcutKeeperTest(unittest.TestCase):
 
     def test_missing_protocol_warns_once_and_never_retries(self):
         with self.assertLogs("legion_kbd_rgb.hyprland", logging.WARNING) as logs:
-            self.start(offer_protocol=False)
+            self.start(interfaces=())
             wait_for(lambda: False, 0.3)
         self.assertEqual(len(logs.records), 1)
         self.assertEqual(self.compositor.connections, 1)
+        self.assertFalse(self.keeper.registered)
+
+    def test_a_stalled_compositor_does_not_block_the_gui_thread(self):
+        began = time.monotonic()
+        self.start(timeout=2, delays=[1.0])
+        self.assertLess(time.monotonic() - began, 0.1)
+        self.assertTrue(wait_for(lambda: self.keeper.registered, 3))
+
+    def test_an_unreachable_compositor_warns_once_per_outage(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        with self.assertLogs("legion_kbd_rgb.hyprland", logging.DEBUG) as logs:
+            self.start(path=os.path.join(directory.name, "wayland-gone"))
+            wait_for(lambda: len(logs.records) >= 5)
+        self.assertGreaterEqual(len(logs.records), 5)  # it kept retrying
+        self.assertEqual([r.levelno for r in logs.records].count(logging.WARNING), 1)
         self.assertFalse(self.keeper.registered)
 
 

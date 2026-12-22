@@ -31,6 +31,13 @@ class CliErrorTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("source checkout", err)
 
+    def test_hand_back_passes_systemds_exit_details_to_the_session_end_check(self):
+        seen = []
+        with mock.patch.dict("os.environ", {"EXIT_STATUS": "255"}), \
+             mock.patch("legion_kbd_rgb.session_end.after_stop", lambda env, lamp: seen.append(env["EXIT_STATUS"])):
+            code, _ = run_cli("hand-back")
+        self.assertEqual((code, seen), (0, ["255"]))
+
 
 if __name__ == "__main__":
     unittest.main()
