@@ -37,7 +37,7 @@ class Daemon(QObject):
         self.socket = ControlSocket(socket_path, controller,
                                     lambda: QTimer.singleShot(0, QApplication.quit), self)
         self._resume = ResumeWatcher(self.worker.reapply, self)
-        self.hotkey = ShortcutKeeper(controller.press, controller.release, parent=self)
+        self.hotkey = ShortcutKeeper(controller.press, controller.release, self.osd.set_hold_hints, parent=self)
         self.hotkey.start()
 
         self.worker.start()
