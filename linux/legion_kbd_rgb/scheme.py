@@ -24,8 +24,8 @@ class CaelestiaSchemeSource:
 
     def colors(self):
         try:
-            colours = json.loads(self.path.read_text())["colours"]
-            return {role: parse_hex(colours[role]) for role in ROLES}
+            colors = json.loads(self.path.read_text())["colours"]
+            return {role: parse_hex(colors[role]) for role in ROLES}
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             return None
 
