@@ -102,12 +102,12 @@ class Controller:
     Tap: next mode. Hold: open the color wheel in Solid, step the speed in Aurora.
     `view` receives render(settings), show_mode(settings), show_adjust(settings),
     show_brightness(settings), open_picker(settings) and set_ticking(bool); while ticking, tick() must be called about every 30 ms.
-    `scheme` is a scheme source (see scheme.py), or None when there is none.
+    `scheme_source` is a scheme source (see scheme.py), or None when there is none.
     """
 
-    def __init__(self, store, view, clock=time.monotonic, scheme=None):
+    def __init__(self, store, view, clock=time.monotonic, scheme_source=None):
         self.store = store
-        self.scheme = scheme
+        self.scheme_source = scheme_source
         self.settings = store.load()
         self.view = view
         self.clock = clock
@@ -201,7 +201,7 @@ class Controller:
         return self._scheme_colors() is not None
 
     def _scheme_colors(self):
-        return self.scheme.colors() if self.scheme is not None else None
+        return self.scheme_source.colors() if self.scheme_source is not None else None
 
     def open_wheel(self):
         """Remember the current look, preview the solid color and open the color wheel."""

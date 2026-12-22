@@ -12,16 +12,16 @@ class SchemeChangedTest(unittest.TestCase):
 
     def setUp(self):
         self.view = RecordingView()
-        self.scheme = MemorySchemeSource(dict(PASTEL))
+        self.source = MemorySchemeSource(dict(PASTEL))
         self.store = MemorySettingsStore(Settings(Mode.AURORA, solid=(1, 2, 3), cycle=8, brightness=50))
-        self.c = Controller(self.store, self.view, scheme=self.scheme)
+        self.c = Controller(self.store, self.view, scheme_source=self.source)
         self.s = self.c.settings
 
     def run_line(self, line):
         return commands.execute(line, self.c)
 
     def new_wallpaper(self, primary):
-        self.scheme.scheme = dict(PASTEL, primary=primary)
+        self.source.scheme = dict(PASTEL, primary=primary)
         self.c.scheme_changed()
 
     def test_in_solid_following_the_keyboard_takes_the_new_color_without_the_osd(self):
@@ -59,14 +59,14 @@ class SchemeChangedTest(unittest.TestCase):
     def test_a_lost_scheme_keeps_the_last_good_color_and_following_with_a_warning(self):
         self.run_line("solid wallpaper secondary")
         rendered, saves = len(self.view.rendered), self.store.saves
-        self.scheme.scheme = None
+        self.source.scheme = None
         with self.assertLogs("legion_kbd_rgb.model", "WARNING"):
             self.c.scheme_changed()
         self.assertEqual((self.s.solid, self.s.following), ((0, 255, 0), True))
         self.assertEqual((len(self.view.rendered), self.store.saves), (rendered, saves))
         self.assertTrue(self.run_line("status").endswith(" wallpaper=secondary"))
 
-        self.scheme.scheme = dict(PASTEL, secondary=(128, 128, 192))  # the scheme comes back
+        self.source.scheme = dict(PASTEL, secondary=(128, 128, 192))  # the scheme comes back
         self.c.scheme_changed()
         self.assertEqual(self.view.rendered[-1], (Mode.SOLID, (0, 0, 255), 50))
 
@@ -103,7 +103,7 @@ class StartTest(unittest.TestCase):
         self.view = RecordingView()
         self.store = MemorySettingsStore(Settings(Mode.SOLID, solid=(0, 0, 255), cycle=8, brightness=50,
                                                   following=following, role="secondary"))
-        self.c = Controller(self.store, self.view, scheme=MemorySchemeSource(dict(PASTEL)))
+        self.c = Controller(self.store, self.view, scheme_source=MemorySchemeSource(dict(PASTEL)))
         self.c.start()
 
     def test_while_following_the_current_wallpaper_color_is_shown_and_saved_without_the_osd(self):

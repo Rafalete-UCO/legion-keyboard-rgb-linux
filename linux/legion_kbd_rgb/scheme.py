@@ -15,7 +15,7 @@ def default_caelestia_file():
     return Path(base) / "caelestia/scheme.json"
 
 
-class CaelestiaScheme:
+class CaelestiaSchemeSource:
     """Caelestia's scheme.json, read again on every call. A missing or corrupt file,
     or one without every role, is no scheme."""
 

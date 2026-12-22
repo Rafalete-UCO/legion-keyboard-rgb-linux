@@ -15,7 +15,7 @@ from .hyprland import ShortcutKeeper
 from .model import MODE_LABELS, Controller
 from .osd import Osd
 from .picker import Picker
-from .scheme import CaelestiaScheme, default_caelestia_file
+from .scheme import CaelestiaSchemeSource, default_caelestia_file
 from .scheme_watch import SchemeWatcher
 from .store import FileSettingsStore, default_state_file
 from .suspend import ResumeWatcher
@@ -31,7 +31,7 @@ class Daemon(QObject):
         self.worker = LightingWorker()
         scheme_file = default_caelestia_file()
         self.controller = controller = Controller(FileSettingsStore(default_state_file()), None,
-                                                  scheme=CaelestiaScheme(scheme_file))
+                                                  scheme_source=CaelestiaSchemeSource(scheme_file))
         self.tray = Tray(controller, self)
         self.osd = Osd(self, self.worker.phase)
         self.picker = Picker(controller.preview_solid, controller.preview_brightness,
