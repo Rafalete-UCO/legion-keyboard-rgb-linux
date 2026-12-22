@@ -16,9 +16,11 @@ def fake_node(sysfs, name, vendor, product, descriptor):
 
 
 class ControllerTableTest(unittest.TestCase):
-    def test_starts_with_only_the_verified_15ahp11_controller(self):
-        self.assertEqual([(c.vendor, c.product, c.verified) for c in controllers.SUPPORTED_CONTROLLERS],
-                         [(0x048D, 0xC615, True)])
+    def test_only_the_15ahp11_controller_is_verified(self):
+        # Others may be in the table, unverified: someone trying their own Legion adds one, and
+        # the package build runs these tests.
+        self.assertEqual([(c.vendor, c.product) for c in controllers.SUPPORTED_CONTROLLERS if c.verified],
+                         [(0x048D, 0xC615)])
 
     def test_daemon_prefers_a_verified_controller_from_the_table(self):
         table = (Controller(0x048D, 0xBEEF, True, "test"), Controller(0x048D, 0xC615, False, "test"))
