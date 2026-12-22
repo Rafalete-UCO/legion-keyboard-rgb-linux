@@ -21,6 +21,8 @@ A short press cycles **Off → Solid → Aurora → Off**.
 | <img src="docs/linux/off.png" alt="Panel in Off mode" width="280"> | <img src="docs/linux/solid.png" alt="Panel in Solid mode" width="280"> | <img src="docs/linux/aurora.png" alt="Panel in Aurora mode" width="280"> |
 | Backlight off | One fixed color. The default is the Legion purple `#5805FF`. | The whole keyboard flows through the color wheel. |
 
+Changes are gradual: switching modes or choosing a new Solid color moves the keyboard to the new color over about a second, the short way around the color wheel, instead of jumping. To and from Off it fades. Aurora starts turning from the color the keyboard already shows, and leaving Aurora starts from the color shown at that moment. Brightness, the color wheel's live preview, startup and resume stay instant.
+
 ### Hold in Solid: choose a color
 
 Holding only works where the hotkey is the Hyprland global shortcut, and the panel shows its "Hold" hints only while that shortcut is registered. On other desktops, open the wheel from the tray menu or with `legion-kbd-rgb pick`. Hold the hotkey for about 0.4 s in Solid mode and a color wheel opens. It stays open when you let go, and the keyboard follows your choice live.
@@ -343,7 +345,7 @@ flowchart LR
     S -- "operation 0xAA" --> V[USB interface 00<br>Lenovo Spectrum + keyboard]
 ```
 
-- **Colors** go to a standard HID LampArray collection (usage page `0x59`) through `hidraw`: report 6 turns autonomous mode off and report 5 sets the color. Aurora sends about 30 updates per second. Static modes are re-applied every 5 seconds. Brightness is applied by scaling the color, because this controller has a single intensity level.
+- **Colors** go to a standard HID LampArray collection (usage page `0x59`) through `hidraw`: report 6 turns autonomous mode off and report 5 sets the color. Aurora and transitions send about 30 updates per second. Static modes are re-applied every 5 seconds. Brightness is applied by scaling the color, because this controller has a single intensity level.
 - **The firmware switch.** The 15AHP11 firmware accepts those reports without error but keeps showing its own profile until it receives Lenovo Spectrum operation `0xAA`: `07 AA C0 03 00`, in a report of exactly 960 bytes. Value `01` gives control back. This was [first reported for the Legion Pro 7 16IAX10H](https://github.com/LenovoLegionToolkit-Team/LenovoLegionToolkit/issues/555). The daemon sends it at startup, after resume, on reconnection and on mode changes.
 - **Permissions.** That switch goes to an interface that is also a keyboard, so it stays closed to normal users. A socket-activated root helper can send only those two fixed reports, only to a controller in the supported table (today just `048D:C615`), and only to an interface whose descriptor declares report 7 as a feature report of exactly 960 bytes inside Lenovo's vendor collection (usage page `0xFF89`, usage 7). Its `hand-back` also sends the 2-byte LampArrayControl report 6, only to a LampArray interface whose descriptor declares report 6 as exactly 2 bytes. Otherwise it refuses and says why in `journalctl -b -u 'legion-kbd-rgb-firmware*'`. Any local program can ask it to switch between the two modes, and nothing else. The udev rule opens just the lighting interface, to the user at the seat.
 - **The hotkey** uses Hyprland's global shortcuts protocol, because plain `release` binds do not fire when Ctrl or Alt is let go before B. If Hyprland is slow to answer at login, the daemon retries registering it with growing waits (up to every 30 s), without blocking the panel, and registers it again if the connection is lost. A lost connection alone is not a warning; if registering fails, the outage leaves a single one in the journal.
@@ -384,7 +386,7 @@ python -m unittest discover -s tests -t .     # tests, no hardware needed
 | `store.py` | Where settings are saved |
 | `scheme.py` | Scheme sources: reads the wallpaper scheme (Caelestia's `scheme.json`) |
 | `scheme_watch.py` | Tells the controller when the wallpaper scheme file changes |
-| `frame.py`, `phase.py` | Pure lighting math; the shared Aurora hue |
+| `frame.py`, `phase.py` | Pure lighting math, including transitions; the shared Aurora hue |
 | `worker.py`, `lamp.py` | Lighting thread and LampArray output |
 | `controllers.py` | The table of supported keyboard controllers (USB IDs, verified or not); the udev rule and `firmware_mode.py` keep a copy that tests check |
 | `session_end.py` | `hand-back`: run by systemd after the daemon stops, returns the keyboard if the daemon could not |
